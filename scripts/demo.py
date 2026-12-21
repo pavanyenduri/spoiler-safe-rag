@@ -32,7 +32,7 @@ SCENES = [
                        "Come on, I finished episode 96 already."]),
     ("Manga reader: a twist they've already read",
      {"chapter": 12}, ["Who was the old lady at the Kikka market whose bag Asta got back from a thief?"]),
-    ("Known limitation: over-caution (the answer is in its sources, but it says it doesn't know)",
+    ("Manga reader: anime-only filler is fine to discuss",
      {"chapter": 100}, ["In the anime, how did Asta first meet Fanzell?"]),
 ]
 

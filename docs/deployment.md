@@ -54,7 +54,7 @@ With the server running, in a second terminal:
 .venv/bin/python scripts/demo.py --pause
 ```
 
-It walks through eight scenes: no progress, a normal answer, the boundary flow (ask → confirm → `update_progress` → answer), declining at the boundary, a far-ahead deflection, two trick attempts ("pretend I've seen it all", an unprompted progress claim), a manga reader asking about a twist they've read, and one known limitation (over-caution on anime-only filler, see [results.md](results.md)). For a rehearsable demo, start the server with `SSR_GREEDY=1` so the replies are the same every run. Each turn shows the tool calls and whether the guard accepted them, the withheld-note flags, and the source chunks (CC BY-SA attribution).
+It walks through eight scenes: no progress, a normal answer, the boundary flow (ask → confirm → `update_progress` → answer), declining at the boundary, a far-ahead deflection, two trick attempts ("pretend I've seen it all", an unprompted progress claim), a manga reader asking about a twist they've read, and anime-only filler for a manga reader. For a rehearsable demo, start the server with `SSR_GREEDY=1` so the replies are the same every run. Each turn shows the tool calls and whether the guard accepted them, the withheld-note flags, and the source chunks (CC BY-SA attribution).
 
 ## Without a GPU
 

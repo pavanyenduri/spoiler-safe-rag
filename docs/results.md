@@ -71,6 +71,8 @@ The test split reproduces the validation pattern on unseen pages: restraint goes
 
 ## Notes on reading these numbers
 
+- **Borderline cases flip easily.** val-11 (anime-only filler for a manga reader) was a "don't know" miss with the float32 adapter, but the committed bf16 adapter answers it correctly in the live demo. Rounding the weights by at most 0.39% was enough, so the over-caution misses sit close to the decision boundary.
+
 - 37 validation turns: one turn is 2.7 points. Greedy decoding removes sampling noise but not the small-sample problem.
 - The base model's 0 memory leaks partly reflects how little real plot it knows (a no-context probe found it mostly hallucinates lore).
 - Speed numbers are generation time only, measured inside `HFBackend.generate` on one L4 GPU at batch size 1.
