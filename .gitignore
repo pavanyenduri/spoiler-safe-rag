@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project data and model artifacts (dataset is published on Hugging Face, not in git)
+data/
+models/
+outputs/
