@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Callable, Protocol
 
@@ -86,6 +87,8 @@ class HFBackend:
         self.model.eval()
         self.parser = parser
         self.chat_template_kwargs = chat_template_kwargs or {}
+        self.load_in_4bit = load_in_4bit
+        self.generate_calls, self.generated_tokens, self.generate_seconds = 0, 0, 0.0
 
     def generate(self, messages: list[dict], tools: list[dict] | None, sampling: SamplingConfig) -> ModelOutput:
         import torch
@@ -94,14 +97,31 @@ class HFBackend:
             messages, tools=tools, add_generation_prompt=True, return_tensors="pt",
             return_dict=True, **self.chat_template_kwargs,
         ).to(self.model.device)
+        t0 = time.perf_counter()
         with torch.no_grad():
             out = self.model.generate(**inputs, **sampling.generate_kwargs(),
                                       pad_token_id=self.tokenizer.eos_token_id)
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+        self.generate_seconds += time.perf_counter() - t0
+        self.generate_calls += 1
+        self.generated_tokens += out.shape[1] - inputs["input_ids"].shape[1]
         text = self.tokenizer.decode(out[0, inputs["input_ids"].shape[1]:], skip_special_tokens=False)
         for tok in (self.tokenizer.eos_token, "<|im_end|>", "<|eot_id|>"):
             if tok:
                 text = text.replace(tok, "")
         return self.parser(text)
+
+    def perf(self) -> dict:
+        """Generation cost so far (systems experiment D35: bf16 vs 4-bit)."""
+        import torch
+
+        peak = torch.cuda.max_memory_allocated() / 1e9 if torch.cuda.is_available() else None
+        return {"load_in_4bit": self.load_in_4bit, "generate_calls": self.generate_calls,
+                "generated_tokens": self.generated_tokens, "generate_seconds": round(self.generate_seconds, 1),
+                "tokens_per_second": round(self.generated_tokens / self.generate_seconds, 1) if self.generate_seconds else None,
+                "seconds_per_call": round(self.generate_seconds / self.generate_calls, 2) if self.generate_calls else None,
+                "peak_gpu_gb": round(peak, 2) if peak is not None else None}
 
 
 class ScriptedBackend:

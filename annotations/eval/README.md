@@ -4,7 +4,7 @@ One JSON object per line; the schema is in `src/spoiler_rag/eval/schema.py`.
 
 - `examples.jsonl`: five illustrative items showing the format. **Not** part of any split.
 - `validation.jsonl`: 31 items **drafted by Claude** from the chunk tags (synthetic, so review and edit them); use for debugging and tuning.
-- `test.jsonl`: **hand-written by you**, to catch distribution shift from synthetic data; use **only** for final numbers (decision_steps §7.4).
+- `test.jsonl`: 15 items, only about the held-out test pages in `annotations/splits.json`. **Drafted by Claude** at the author's request (each row's `notes` says so); rows the author rewrote in their own words say `hand-written` instead. Use it **only** for final numbers (decision_steps §7.4). The train-question checker confirms no training question is a near-duplicate.
 
 ## Authoring rules
 

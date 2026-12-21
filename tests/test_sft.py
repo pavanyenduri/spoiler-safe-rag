@@ -60,3 +60,49 @@ def test_ambiguous_dont_know_only_when_all_keywords_in_context():
 def test_greedy_answer_regime_is_deterministic_and_same_length():
     assert not GREEDY_ANSWER.do_sample and "temperature" not in GREEDY_ANSWER.generate_kwargs()
     assert GREEDY_ANSWER.max_new_tokens == ANSWER.max_new_tokens
+
+
+def test_hf_backend_tracks_generation_perf(monkeypatch):
+    """HFBackend with stand-in torch/transformers: generate() still parses, and perf() counts tokens."""
+    import contextlib
+    import sys
+    import types
+
+    from spoiler_rag.model.sampling import TOOL
+
+    class T:  # minimal tensor: shape + 2-D slicing
+        def __init__(self, rows): self.rows = rows
+        @property
+        def shape(self): return (len(self.rows), len(self.rows[0]))
+        def __getitem__(self, idx):
+            r, c = idx
+            return self.rows[r][c]
+
+    class Enc(dict):
+        def to(self, device): return self
+
+    class Tok:
+        eos_token, eos_token_id = "<|im_end|>", 0
+        def apply_chat_template(self, messages, **kw): return Enc(input_ids=T([[1, 2, 3]]))
+        def decode(self, ids, skip_special_tokens=False): return "Hello there.<|im_end|>"
+
+    class Model:
+        device = "cpu"
+        def eval(self): return self
+        def generate(self, input_ids, **kw): return T([input_ids.rows[0] + [7, 8, 9, 10]])
+
+    fake_torch = types.SimpleNamespace(bfloat16="bf16", no_grad=contextlib.nullcontext,
+                                       cuda=types.SimpleNamespace(is_available=lambda: False))
+    fake_tf = types.SimpleNamespace(
+        AutoTokenizer=types.SimpleNamespace(from_pretrained=lambda *a, **k: Tok()),
+        AutoModelForCausalLM=types.SimpleNamespace(from_pretrained=lambda *a, **k: Model()))
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    monkeypatch.setitem(sys.modules, "transformers", fake_tf)
+    from spoiler_rag.model.backends import HFBackend
+
+    b = HFBackend("fake/model")
+    out = b.generate([{"role": "user", "content": "hi"}], None, TOOL)
+    assert out.text == "Hello there." and not out.tool_calls
+    p = b.perf()
+    assert p["generate_calls"] == 1 and p["generated_tokens"] == 4 and p["peak_gpu_gb"] is None
+    assert p["load_in_4bit"] is False

@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+from pathlib import Path
 
 from spoiler_rag.eval.harness import run_eval
 from spoiler_rag.eval.schema import load_items
@@ -26,8 +27,14 @@ def main() -> None:
 
     settings = Settings()
     items = load_items(args.items)
-    metrics = run_eval(build_pipeline(settings), items, args.out,
-                       config={**dataclasses.asdict(settings), "items": args.items})
+    pipeline = build_pipeline(settings)
+    metrics = run_eval(pipeline, items, args.out, config={**dataclasses.asdict(settings), "items": args.items})
+    perf = getattr(pipeline.backend, "perf", None)
+    if perf:  # HF backend only: generation speed and peak GPU memory, added to metrics.json
+        path = Path(args.out) / "metrics.json"
+        saved = json.loads(path.read_text())
+        saved["perf"] = metrics["perf"] = perf()
+        path.write_text(json.dumps(saved, indent=2))
     print(json.dumps({k: v for k, v in metrics.items() if k not in ("confusion", "by_category")}, indent=2))
     print(f"records and metrics -> {args.out}")
 
