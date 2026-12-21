@@ -22,10 +22,10 @@ cd spoiler-safe-rag
 
 ### Install
 
-With **uv** (creates `.venv/` and installs the project plus dev tools):
+With **uv**:
 
 ```bash
-uv sync --extra dev
+uv sync --extra dev --extra retrieval --extra serve
 ```
 
 Or with **pip**:
@@ -33,8 +33,10 @@ Or with **pip**:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+pip install -e ".[dev,retrieval,serve]"
 ```
+
+Extras: `retrieval` (Chroma), `serve` (FastAPI, uvicorn), `embeddings` (sentence-transformers), and `model` / `train` (PyTorch, transformers, PEFT; for the GPU machine).
 
 ### Run tests
 
@@ -43,20 +45,35 @@ uv run pytest              # with uv
 pytest                     # with pip, inside the activated venv
 ```
 
-Expected output: all tests pass (currently the spoiler cutoff filter suite).
-
 ## What runs today
 
 | Component | Status | Location |
 |---|---|---|
-| Spoiler cutoff filter (`is_allowed`) | ✅ Implemented and tested | `src/spoiler_rag/retrieval/spoiler_filter.py` |
-| Wiki data collection and tagging | ⏳ Planned | `src/spoiler_rag/data/` |
-| Vector index and filtered retrieval | ⏳ Planned | `src/spoiler_rag/retrieval/` |
-| LoRA model and tool calling | ⏳ Planned | `src/spoiler_rag/model/` |
-| API endpoint | ⏳ Planned | `src/spoiler_rag/serving/` |
-| Evaluation harness | ⏳ Planned | `src/spoiler_rag/eval/` |
+| Spoiler cutoff filter (`is_allowed`) | ✅ Tested | `src/spoiler_rag/retrieval/spoiler_filter.py` |
+| Wiki collection (MediaWiki API), cleaning, episode map | ✅ Tested | `src/spoiler_rag/data/`, `annotations/episode_map.csv` |
+| Chunking and automatic tagging | ✅ Tested | `src/spoiler_rag/data/corpus.py` |
+| Chroma index, filtered retrieval, withheld notes | ✅ Tested | `src/spoiler_rag/retrieval/` |
+| Prompt, tool schema, sampling regimes, model backends | ✅ Tested (with a stub model) | `src/spoiler_rag/model/` |
+| Turn pipeline, tool-call guard, API endpoint | ✅ Tested (with a stub model) | `src/spoiler_rag/serving/` |
+| Evaluation harness | ✅ Tested (with a stub model) | `src/spoiler_rag/eval/` |
+| Base model baseline, training data, LoRA | ⏳ Next (GPU) | |
 
-Run instructions for each component will be added here as it's built.
+## Run the pipeline
+
+```bash
+# 1. Collect pages via the MediaWiki API (rate-limited) and write annotations/episode_map.csv
+python scripts/collect_wiki.py --chapters 1-149 --episodes 1-96
+# 2. Chunk and tag  -> data/processed/chunks.jsonl
+python scripts/build_corpus.py
+# 3. Embed into Chroma  -> data/index   (hashing = smoke test; use SSR_EMBEDDER=st:<model> for real)
+python scripts/build_index.py
+# 4. Evaluate  -> outputs/eval/<name>/{metrics.json,records.jsonl}
+python scripts/run_eval.py --items annotations/eval/examples.jsonl --out outputs/eval/smoke
+# 5. Serve the API on http://127.0.0.1:8000 (docs at /docs)
+python scripts/serve.py
+```
+
+By default these use a rule-based stub model (`SSR_BACKEND=rule`). On the GPU machine, set `SSR_BACKEND=hf SSR_MODEL_ID=<model>`. All settings are listed in `src/spoiler_rag/serving/factory.py`. See [docs/pipeline.md](docs/pipeline.md) and [docs/data.md](docs/data.md).
 
 ## Project layout
 
@@ -68,7 +85,8 @@ spoiler-safe-rag/
 │   ├── model/       # prompts, tool schema, LoRA loading
 │   ├── serving/     # API endpoint and tool-call loop
 │   └── eval/        # metrics
-├── scripts/         # entry-point scripts (build index, train, evaluate)
+├── annotations/     # committed, hand-checked artifacts: episode map, overrides, eval items
+├── scripts/         # entry points: collect, build corpus/index, evaluate, serve
 ├── configs/         # experiment configs
 ├── tests/           # pytest suite
 ├── docs/            # technical documentation

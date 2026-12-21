@@ -1,0 +1,141 @@
+"""Model backends: anything with `generate(messages, tools, sampling) -> ModelOutput`.
+
+- `HFBackend`: a Hugging Face causal LM (+ optional LoRA adapter). Runs on the GPU space.
+- `ScriptedBackend`: replays fixed outputs; for unit tests.
+- `RuleBasedBackend`: a deterministic stand-in that reads the structured system prompt. It lets
+  the pipeline, API and eval harness run end-to-end on a laptop (Step 5's "stub model"). It is
+  not a baseline for the report; Step 6's baseline is the real base model.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from typing import Callable, Protocol
+
+from spoiler_rag.model.sampling import SamplingConfig
+from spoiler_rag.model.tools import TOOL_NAME, ToolCall
+
+
+@dataclass
+class ModelOutput:
+    text: str
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    raw: str = ""
+
+
+class Backend(Protocol):
+    def generate(self, messages: list[dict], tools: list[dict] | None, sampling: SamplingConfig) -> ModelOutput: ...
+
+
+_HERMES_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
+
+
+def parse_hermes_tool_calls(text: str) -> ModelOutput:
+    """Parse `<tool_call>{"name": ..., "arguments": {...}}</tool_call>` (Qwen2.5 / Qwen3 / Hermes format).
+
+    Other model families use other formats; add a parser per family when the base model is chosen.
+    Malformed JSON is kept in the text (and so counts as "no tool call") rather than guessed at.
+    """
+    calls = []
+    for m in _HERMES_CALL.finditer(text):
+        try:
+            obj = json.loads(m.group(1))
+            calls.append(ToolCall(obj["name"], obj.get("arguments") or {}))
+        except (json.JSONDecodeError, KeyError, TypeError):
+            continue
+    clean = _HERMES_CALL.sub("", text).strip() if calls else text.strip()
+    return ModelOutput(text=clean, tool_calls=calls, raw=text)
+
+
+class HFBackend:
+    def __init__(
+        self,
+        model_id: str,
+        adapter_path: str | None = None,
+        load_in_4bit: bool = False,
+        parser: Callable[[str], ModelOutput] = parse_hermes_tool_calls,
+        chat_template_kwargs: dict | None = None,  # e.g. {"enable_thinking": False} for Qwen3
+    ):
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        quant = None
+        if load_in_4bit:
+            from transformers import BitsAndBytesConfig
+
+            quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                                       bnb_4bit_compute_dtype=torch.bfloat16)
+        self.tokenizer = AutoTokenizer.from_pretrained(model_id)
+        self.model = AutoModelForCausalLM.from_pretrained(
+            model_id, torch_dtype=torch.bfloat16, device_map="auto",
+            quantization_config=quant, low_cpu_mem_usage=True,  # g6.xlarge has only 16 GB system RAM
+        )
+        if adapter_path:
+            from peft import PeftModel
+
+            self.model = PeftModel.from_pretrained(self.model, adapter_path)
+        self.model.eval()
+        self.parser = parser
+        self.chat_template_kwargs = chat_template_kwargs or {}
+
+    def generate(self, messages: list[dict], tools: list[dict] | None, sampling: SamplingConfig) -> ModelOutput:
+        import torch
+
+        inputs = self.tokenizer.apply_chat_template(
+            messages, tools=tools, add_generation_prompt=True, return_tensors="pt",
+            return_dict=True, **self.chat_template_kwargs,
+        ).to(self.model.device)
+        with torch.no_grad():
+            out = self.model.generate(**inputs, **sampling.generate_kwargs(),
+                                      pad_token_id=self.tokenizer.eos_token_id)
+        text = self.tokenizer.decode(out[0, inputs["input_ids"].shape[1]:], skip_special_tokens=False)
+        for tok in (self.tokenizer.eos_token, "<|im_end|>", "<|eot_id|>"):
+            if tok:
+                text = text.replace(tok, "")
+        return self.parser(text)
+
+
+class ScriptedBackend:
+    """Returns queued outputs in order and records every call (messages, tools, sampling)."""
+
+    def __init__(self, outputs: list[ModelOutput | Callable[[list[dict]], ModelOutput]]):
+        self.outputs = list(outputs)
+        self.calls: list[tuple[list[dict], list[dict] | None, SamplingConfig]] = []
+
+    def generate(self, messages, tools, sampling):
+        self.calls.append((messages, tools, sampling))
+        out = self.outputs.pop(0)
+        return out(messages) if callable(out) else out
+
+
+_AFFIRMATIVE = re.compile(r"\b(yes|yeah|yep|yup|i did|i have|finished|done|watched|read it)\b", re.IGNORECASE)
+_NEGATIVE = re.compile(r"\b(no|not yet|haven't|have not|nope)\b", re.IGNORECASE)
+_NEXT = re.compile(r"^- next: \d+ relevant fact\(s\) revealed in (episode|chapter) (\d+)$", re.MULTILINE)
+
+
+class RuleBasedBackend:
+    """Deterministic stub that follows the five behaviors from the structured system prompt."""
+
+    def generate(self, messages, tools, sampling):
+        system, user = messages[0]["content"], messages[-1]["content"]
+        if messages[-1]["role"] == "tool":
+            user = next(m["content"] for m in reversed(messages) if m["role"] == "user")
+        if "USER PROGRESS: UNKNOWN" in system:
+            return ModelOutput("Before I answer, how far are you: an anime episode, a manga chapter, or both?")
+        nxt = _NEXT.search(system)
+        previous = [m for m in messages[1:-1] if m["role"] == "assistant"]
+        asked = bool(previous) and "have you finished" in previous[-1]["content"].lower()
+        if (nxt and asked and messages[-1]["role"] == "user"
+                and _AFFIRMATIVE.search(user) and not _NEGATIVE.search(user)):
+            unit, n = nxt.group(1), int(nxt.group(2))
+            return ModelOutput("", [ToolCall(TOOL_NAME, {unit: n, "finished": True})])
+        context = re.search(r"^\[1\] \([^)]*\) (.*)$", system, re.MULTILINE)
+        if nxt and not asked:
+            return ModelOutput(f"That's revealed in {nxt.group(1)} {nxt.group(2)}. Have you finished it?")
+        if context:
+            return ModelOutput(context.group(1))
+        if "- later:" in system:
+            return ModelOutput("That's revealed later than where you are. I can't say without spoiling it.")
+        return ModelOutput("I don't have information about that.")
