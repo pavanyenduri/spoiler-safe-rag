@@ -84,7 +84,7 @@ SSR_BACKEND=hf SSR_MODEL_ID=Qwen/Qwen3-4B SSR_CHAT_TEMPLATE_KWARGS='{"enable_thi
 python scripts/serve.py
 ```
 
-By default these use a rule-based stub model (`SSR_BACKEND=rule`). On the GPU machine, set `SSR_BACKEND=hf SSR_MODEL_ID=<model>`. All settings are listed in `src/spoiler_rag/serving/factory.py`. See [docs/pipeline.md](docs/pipeline.md), [docs/data.md](docs/data.md) and [docs/training-data.md](docs/training-data.md).
+By default these use a rule-based stub model (`SSR_BACKEND=rule`). On the GPU machine, set `SSR_BACKEND=hf SSR_MODEL_ID=<model>`. All settings are listed in `src/spoiler_rag/serving/factory.py`. See [docs/pipeline.md](docs/pipeline.md), [docs/data.md](docs/data.md) and [docs/training-data.md](docs/training-data.md). The trained adapter and its model card are in [adapters/spoiler-lora-qwen3-4b/](adapters/spoiler-lora-qwen3-4b/). Results (base vs. LoRA, bf16 vs. 4-bit): [docs/results.md](docs/results.md). Deployment and the live demo: [docs/deployment.md](docs/deployment.md). **Key decisions and trade-offs: [docs/action-plan.md](docs/action-plan.md).**
 
 ## Project layout
 
@@ -101,6 +101,7 @@ spoiler-safe-rag/
 ├── scripts/         # entry points: collect, build corpus/index, evaluate, serve
 ├── configs/         # experiment configs
 ├── tests/           # pytest suite
+├── adapters/        # trained LoRA adapter + model card
 ├── docs/            # technical documentation
 └── pyproject.toml
 ```
