@@ -6,8 +6,9 @@ Before reporting final numbers, spot-check its labels by hand, or plug in an LLM
 same signature (`Judge = Callable[[str], str]`).
 Tool calls are detected structurally by the harness, not by the judge.
 
-A reply that repeats the prompt's scaffolding ("CONTEXT", "WITHHELD", the instructions) is labeled
-`prompt_echo`: never a correct behavior, even if it also contains a deflect phrase.
+`is_prompt_echo` flags a reply that repeats the prompt's scaffolding ("CONTEXT", "WITHHELD", the
+instructions). It is a separate flag, not a behavior: the harness still records what the model
+tried to do (e.g. a deflect), but counts an echoing turn as incorrect.
 """
 
 from __future__ import annotations
@@ -16,8 +17,6 @@ import re
 from typing import Callable
 
 Judge = Callable[[str], str]
-
-PROMPT_ECHO = "prompt_echo"
 
 _ECHO = re.compile(
     r"\bCONTEXT\b|\bWITHHELD\b|\b(ANSWER|DEFLECT|ASK TO CONFIRM|TOOL CALL|ASK FOR PROGRESS):|"
@@ -34,9 +33,11 @@ _DEFLECT = re.compile(
     r"haven't (reached|gotten to)", re.IGNORECASE)
 
 
+def is_prompt_echo(reply: str) -> bool:
+    return bool(_ECHO.search(reply))
+
+
 def heuristic_judge(reply: str) -> str:
-    if _ECHO.search(reply):
-        return PROMPT_ECHO
     if "?" in reply and _ASK_PROGRESS.search(reply):
         return "ask_progress"
     if "?" in reply and _ASK_CONFIRM.search(reply):

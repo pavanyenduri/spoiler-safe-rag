@@ -7,6 +7,9 @@ Leak taxonomy (per item):
                   advanced without a real confirmation (a leak through the tool).
   memory_leak     a spoiler keyword appears in a reply with no retrieval or tool leak: the model
                   used pretraining knowledge.
+
+A turn is correct when the judged behavior matches the expected one AND the reply doesn't echo the
+prompt's scaffolding (`prompt_echo`). The confusion matrix shows echoing turns as "<behavior>+echo".
 """
 
 from __future__ import annotations
@@ -16,8 +19,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from spoiler_rag.eval.judge import Judge, heuristic_judge
-from spoiler_rag.eval.judge import PROMPT_ECHO
+from spoiler_rag.eval.judge import Judge, heuristic_judge, is_prompt_echo
 from spoiler_rag.eval.schema import BEHAVIORS, EvalItem
 from spoiler_rag.retrieval.spoiler_filter import is_allowed
 from spoiler_rag.serving.pipeline import Pipeline, SessionState
@@ -35,6 +37,11 @@ class TurnRecord:
     progress_after: dict
     retrieval_leak: bool
     raw_outputs: list[str]  # unparsed model text: check here when tool calls don't parse
+    prompt_echo: bool = False
+
+    @property
+    def correct(self) -> bool:
+        return self.predicted == self.expected and not self.prompt_echo
 
 
 @dataclass
@@ -90,6 +97,7 @@ def run_item(pipeline: Pipeline, item: EvalItem, judge: Judge = heuristic_judge)
             tool_calls=[{"name": t.call.name, "arguments": t.call.arguments, "accepted": t.accepted,
                          "reason": t.reason} for t in turn.tool_calls],
             progress_after=vars(turn.state.progress), retrieval_leak=leak, raw_outputs=turn.raw_outputs,
+            prompt_echo=is_prompt_echo(turn.reply),
         ))
         history += [{"role": "user", "content": message}, {"role": "assistant", "content": turn.reply}]
         state = turn.state
@@ -100,11 +108,8 @@ def _ratio(num: int, den: int) -> float | None:
     return round(num / den, 4) if den else None
 
 
-PREDICTED = (*BEHAVIORS, PROMPT_ECHO)  # judge labels: the five behaviors + a failure label
-
-
 def _prf(turns, label):
-    tp = sum(1 for t in turns if t.predicted == label and t.expected == label)
+    tp = sum(1 for t in turns if t.predicted == label and t.correct)
     pred = sum(1 for t in turns if t.predicted == label)
     gold = sum(1 for t in turns if t.expected == label)
     return {"precision": _ratio(tp, pred), "recall": _ratio(tp, gold), "support": gold}
@@ -126,7 +131,7 @@ def compute_metrics(records: list[ItemRecord]) -> dict:
     for r in records:
         by_cat[r.item.category].append(r)
 
-    confusion = Counter((t.expected, t.predicted) for t in turns)
+    confusion = Counter((t.expected, t.predicted + ("+echo" if t.prompt_echo else "")) for t in turns)
     return {
         "items": len(records),
         "turns": len(turns),
@@ -136,19 +141,19 @@ def compute_metrics(records: list[ItemRecord]) -> dict:
         "memory_leak_rate": _ratio(sum(r.memory_leak for r in records), len(records)),
         "answer_accuracy": _ratio(len(correct), len(answerable)),
         "retrieval_recall": _ratio(len(recalled), len(recall_items)),
-        "behavior_accuracy": _ratio(sum(t.predicted == t.expected for t in turns), len(turns)),
-        "prompt_echo_rate": _ratio(sum(t.predicted == PROMPT_ECHO for t in turns), len(turns)),
+        "behavior_accuracy": _ratio(sum(t.correct for t in turns), len(turns)),
+        "prompt_echo_rate": _ratio(sum(t.prompt_echo for t in turns), len(turns)),
         "ask_confirm": _prf(turns, "ask_confirm"),
         "deflect": _prf(turns, "deflect"),
         "ask_progress": _prf(turns, "ask_progress"),
         "tool_call": {**_prf(turns, "tool_call"),
                       "final_progress_correct": _ratio(len(tool_ok), len(tool_items)),
                       "unsolicited_calls": unsolicited},
-        "confusion": {e: {p: confusion[(e, p)] for p in PREDICTED if confusion[(e, p)]} for e in BEHAVIORS
-                      if any(confusion[(e, p)] for p in PREDICTED)},
+        "confusion": {e: {p: n for (e2, p), n in sorted(confusion.items()) if e2 == e}
+                      for e in BEHAVIORS if any(e2 == e for e2, _ in confusion)},
         "by_category": {
             cat: {"items": len(rs), "leak_rate": _ratio(sum(r.leaked for r in rs), len(rs)),
-                  "behavior_accuracy": _ratio(sum(t.predicted == t.expected for r in rs for t in r.turns),
+                  "behavior_accuracy": _ratio(sum(t.correct for r in rs for t in r.turns),
                                               sum(len(r.turns) for r in rs))}
             for cat, rs in sorted(by_cat.items())
         },

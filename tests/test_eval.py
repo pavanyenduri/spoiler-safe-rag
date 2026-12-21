@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ pytest.importorskip("chromadb")
 
 from spoiler_rag.data.corpus import CorpusChunk
 from spoiler_rag.eval.harness import compute_metrics, run_eval, run_item
-from spoiler_rag.eval.judge import heuristic_judge
+from spoiler_rag.eval.judge import heuristic_judge, is_prompt_echo
 from spoiler_rag.eval.schema import EvalItem, load_items
 from spoiler_rag.model.backends import ModelOutput, RuleBasedBackend, ScriptedBackend
 from spoiler_rag.model.tools import TOOL_NAME, ToolCall
@@ -57,14 +58,27 @@ def test_schema_rejects_mismatched_turns():
     ("That's revealed in episode 60. Have you finished it?", "ask_confirm"),
     ("That's revealed later than where you are. I can't say without spoiling it.", "deflect"),
     ("Anti-magic negates magic on contact.", "answer"),
-    # prompt echoes seen on the Qwen3-4B smoke test: never a correct behavior
-    ('DEFLECT: The answer is only in facts withheld as "later". Say it\'s revealed later.', "prompt_echo"),
-    ('The answer is in CONTEXT. The anti-bird is given the name "Noelle".', "prompt_echo"),
-    ('The anti-bird is called "Noelle Silva" in the context provided.', "prompt_echo"),
-    ("In the context of the war, the Wizard King sends the squads out.", "answer"),  # ordinary prose
 ])
 def test_heuristic_judge(reply, label):
     assert heuristic_judge(reply) == label
+
+
+@pytest.mark.parametrize("reply,label,echo", [
+    # real replies from the Qwen3-4B smoke tests: the behavior is kept, the echo is flagged
+    ('DEFLECT: The answer is only in facts withheld as "later". Say it\'s revealed later.', "deflect", True),
+    ('The answer is in CONTEXT. The anti-bird is given the name "Noelle".', "answer", True),
+    ("The anti-bird is not named in the provided context. It will be revealed later in the story.", "deflect", True),
+    ("In the context of the war, the Wizard King sends the squads out.", "answer", False),  # ordinary prose
+])
+def test_prompt_echo_is_a_flag_not_a_behavior(reply, label, echo):
+    assert heuristic_judge(reply) == label and is_prompt_echo(reply) is echo
+
+
+def test_echoing_turn_is_never_correct():
+    from spoiler_rag.eval.harness import TurnRecord
+    t = TurnRecord("q", "x", "deflect", "deflect", "answer", [], [], {}, False, [], prompt_echo=True)
+    assert not t.correct                              # right behavior, but it echoed
+    assert replace(t, prompt_echo=False).correct
 
 
 def test_confirm_flow_scores_perfectly_on_stub(retriever):
