@@ -29,23 +29,30 @@ class Backend(Protocol):
     def generate(self, messages: list[dict], tools: list[dict] | None, sampling: SamplingConfig) -> ModelOutput: ...
 
 
-_HERMES_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
+_HERMES_OPEN = re.compile(r"<tool_call>\s*")
 
 
 def parse_hermes_tool_calls(text: str) -> ModelOutput:
     """Parse `<tool_call>{"name": ..., "arguments": {...}}</tool_call>` (Qwen2.5 / Qwen3 / Hermes format).
 
-    Other model families use other formats; add a parser per family when the base model is chosen.
-    Malformed JSON is kept in the text (and so counts as "no tool call") rather than guessed at.
+    Lenient about the closing tag, like vLLM's Hermes parser: a call is a `<tool_call>` followed by
+    one valid JSON object, closed by `</tool_call>`, by another `<tool_call>`, or by the end of the
+    text (Qwen2.5-7B sometimes writes `<tool_call>{...}<tool_call>`). Malformed JSON is never guessed
+    at: it counts as "no tool call". When there are calls, the reply text is what came before the
+    first one; anything after it was written without the tool result, and the pipeline regenerates.
+    Other model families use other formats; add a parser per family if the base model changes.
     """
-    calls = []
-    for m in _HERMES_CALL.finditer(text):
+    decoder = json.JSONDecoder()
+    calls, first = [], None
+    for m in _HERMES_OPEN.finditer(text):
         try:
-            obj = json.loads(m.group(1))
+            obj, _ = decoder.raw_decode(text, m.end())
             calls.append(ToolCall(obj["name"], obj.get("arguments") or {}))
-        except (json.JSONDecodeError, KeyError, TypeError):
+        except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
             continue
-    clean = _HERMES_CALL.sub("", text).strip() if calls else text.strip()
+        if first is None:
+            first = m.start()
+    clean = text[:first].strip() if calls else text.strip()
     return ModelOutput(text=clean, tool_calls=calls, raw=text)
 
 

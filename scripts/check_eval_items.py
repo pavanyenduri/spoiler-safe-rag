@@ -5,7 +5,8 @@ For each item with `gold_chunks`, derive the behavior the spoiler rules imply fo
     every gold chunk allowed             -> answer
     some gold chunk one unit ahead (D23) -> ask_confirm  (and expected_progress = that unlock)
     otherwise                            -> deflect
-and report items whose `expected` disagrees. Also checks that gold chunk ids exist.
+and report items whose `expected` disagrees. Also checks that gold chunk ids exist, and that
+`dont_know` items (nothing in the corpus answers them) have no gold chunks.
 
     python scripts/check_eval_items.py annotations/eval/validation.jsonl
 """
@@ -38,6 +39,8 @@ def main() -> None:
         if missing:
             problems.append(f"{it.id}: unknown gold chunks {missing}")
             continue
+        if it.expected[0] == "dont_know" and it.gold_chunks:
+            problems.append(f"{it.id}: expected dont_know but has gold chunks (then the tags decide)")
         if not it.gold_chunks:
             continue
         p = it.progress

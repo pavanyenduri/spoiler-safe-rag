@@ -56,6 +56,21 @@ def test_malformed_tool_call_is_not_guessed():
     assert out.tool_calls == []
 
 
+@pytest.mark.parametrize("text", [
+    # real Qwen2.5-7B output: wrong closing tag, then an answer written without the tool result
+    '<tool_call>\n{"name": "update_progress", "arguments": {"episode": 3, "finished": true}}\n<tool_call>\nAsta and his group...',
+    '<tool_call>{"name": "update_progress", "arguments": {"episode": 3, "finished": true}}',  # never closed
+])
+def test_tool_call_with_a_bad_closing_tag_is_still_parsed(text):
+    out = parse_hermes_tool_calls(text)
+    assert out.tool_calls == [call(episode=3)] and out.text == ""
+
+
+def test_text_before_a_tool_call_is_kept():
+    out = parse_hermes_tool_calls('Sure.\n<tool_call>{"name": "update_progress", "arguments": {"episode": 3}}</tool_call>')
+    assert out.text == "Sure." and out.tool_calls[0].arguments == {"episode": 3}
+
+
 # --- guard ------------------------------------------------------------------
 
 def test_guard_accepts_the_pending_unlock():

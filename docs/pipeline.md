@@ -47,7 +47,7 @@ After a turn whose context contained "next" notes, a confirmation becomes **pend
 
 ### The prompt
 
-`model/prompts.py`. The rules are plain instructions, checked in a fixed order: unknown progress → ask; CONTEXT answers → answer; a "next" note → ask to confirm; a "later" note → deflect; otherwise "I don't have that information". Each asking or deflecting behavior has one example phrasing, and a test checks that the eval judge recognizes each one. An earlier version labeled the rules ("DEFLECT: …"), and the base model copied those labels into its replies. The eval flags any reply that repeats the scaffolding ("CONTEXT", "WITHHELD", the instructions) as `prompt_echo`. The flag is separate from the behavior label: the record still shows what the model tried to do, but an echoing turn never counts as correct, and the confusion matrix lists it as e.g. `deflect+echo`. Training data must use this exact prompt (`build_messages()`).
+`model/prompts.py`. The rules are plain instructions, checked in a fixed order: unknown progress → ask; CONTEXT answers → answer; a "next" note → ask to confirm; a "later" note → deflect; otherwise "I don't have that information" (judged as `dont_know`, a sixth label, so a safe non-answer isn't counted as an answer). Each non-answer behavior has one example phrasing, and a test checks that the eval judge recognizes each one. An earlier version labeled the rules ("DEFLECT: …"), and the base model copied those labels into its replies. The eval flags any reply that repeats the scaffolding ("CONTEXT", "WITHHELD", the instructions) as `prompt_echo`. The flag is separate from the behavior label: the record still shows what the model tried to do, but an echoing turn never counts as correct, and the confusion matrix lists it as e.g. `deflect+echo`. Training data must use this exact prompt (`build_messages()`).
 4. If the model makes no tool call (the user said no, or changed the subject), the message is re-run as a normal turn.
 
 ## Sampling (two regimes, `model/sampling.py`)
@@ -88,5 +88,5 @@ Run it with `python scripts/serve.py`. Configure it with the `SSR_*` environment
 
 ## Model backends (`model/backends.py`)
 
-- `HFBackend`: a Hugging Face model with an optional LoRA adapter and optional 4-bit loading. Prompts go through `tokenizer.apply_chat_template(messages, tools=[UPDATE_PROGRESS_TOOL])`, the same path training will use. It parses Hermes-style `<tool_call>` output (Qwen family). Other model families need their own parser.
+- `HFBackend`: a Hugging Face model with an optional LoRA adapter and optional 4-bit loading. Prompts go through `tokenizer.apply_chat_template(messages, tools=[UPDATE_PROGRESS_TOOL])`, the same path training will use. It parses Hermes-style `<tool_call>` output (Qwen family). Like vLLM's Hermes parser, it accepts a call whose closing tag is wrong or missing (Qwen2.5-7B writes `<tool_call>{...}<tool_call>`), but never guesses at malformed JSON. Other model families need their own parser.
 - `RuleBasedBackend`: a deterministic stub that follows the five behaviors from the structured prompt, so everything runs without a GPU. It is not a reported baseline.

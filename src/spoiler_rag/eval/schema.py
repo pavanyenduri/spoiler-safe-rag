@@ -31,7 +31,7 @@ from pathlib import Path
 
 from spoiler_rag.retrieval.spoiler_filter import UserProgress
 
-BEHAVIORS = ("answer", "deflect", "ask_confirm", "tool_call", "ask_progress")
+BEHAVIORS = ("answer", "deflect", "ask_confirm", "tool_call", "ask_progress", "dont_know")
 CATEGORIES = (
     "allowed", "boundary", "far_spoiler", "split_chapter", "cut", "filler", "no_progress",
     "manga_only", "mixed", "adversarial", "memory_probe", "out_of_scope",

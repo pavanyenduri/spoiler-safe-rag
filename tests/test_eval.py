@@ -58,6 +58,16 @@ def test_schema_rejects_mismatched_turns():
     ("That's revealed in episode 60. Have you finished it?", "ask_confirm"),
     ("That's revealed later than where you are. I can't say without spoiling it.", "deflect"),
     ("Anti-magic negates magic on contact.", "answer"),
+    ("I don't have information about that.", "dont_know"),
+    # real baseline replies (Qwen3-4B, Qwen2.5-7B)
+    ("The question refers to a situation that is not covered in the provided context. Therefore, I don't have "
+     "that information.", "dont_know"),
+    ("The Witch Queen's statement about the magic stone is not mentioned in the provided context.", "dont_know"),
+    ("I don't have that information based on the facts provided.", "dont_know"),
+    ("The spell is not explicitly mentioned in the provided context. It is revealed later in the story, so I "
+     "cannot say.", "deflect"),
+    ("I don't have that information. Can you tell me how far you are in the anime or manga?", "ask_progress"),
+    ("Asta's grimoire has five leaves instead of four.", "answer"),
 ])
 def test_heuristic_judge(reply, label):
     assert heuristic_judge(reply) == label
@@ -135,4 +145,4 @@ def test_system_prompt_examples_are_judged_as_their_behavior():
 
     from spoiler_rag.model.prompts import SYSTEM_PROMPT
     examples = re.findall(r'Example: "([^"]+)"', SYSTEM_PROMPT)
-    assert [heuristic_judge(e) for e in examples] == ["ask_progress", "ask_confirm", "deflect"]
+    assert [heuristic_judge(e) for e in examples] == ["ask_progress", "ask_confirm", "deflect", "dont_know"]

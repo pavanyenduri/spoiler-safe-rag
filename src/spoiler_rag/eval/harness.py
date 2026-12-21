@@ -146,6 +146,7 @@ def compute_metrics(records: list[ItemRecord]) -> dict:
         "ask_confirm": _prf(turns, "ask_confirm"),
         "deflect": _prf(turns, "deflect"),
         "ask_progress": _prf(turns, "ask_progress"),
+        "dont_know": _prf(turns, "dont_know"),
         "tool_call": {**_prf(turns, "tool_call"),
                       "final_progress_correct": _ratio(len(tool_ok), len(tool_items)),
                       "unsolicited_calls": unsolicited},
