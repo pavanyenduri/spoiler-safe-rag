@@ -10,7 +10,7 @@ A LoRA adapter for [`Qwen/Qwen3-4B`](https://huggingface.co/Qwen/Qwen3-4B) that 
 
 | File | What |
 |---|---|
-| `adapter_model.safetensors` | LoRA weights (bf16, ~66 MB) |
+| `adapter_model.safetensors` | LoRA weights, 63 MB. Training saved them in float32 (126 MB, over GitHub's 100 MB limit); they were rounded to bf16 for the repo (max relative change 0.39%). Validation numbers below used the float32 file; test numbers use this file |
 | `adapter_config.json` | PEFT config (rank, alpha, target modules, base model) |
 
 ## Use
