@@ -6,7 +6,7 @@ POST /chat
      "pending": null | {"query": "...", "unlocks": [{"episode": 13, "chapter": null}]}}
  -> {"reply": "...", "progress": {...}, "pending": {...}|null, "regime": "answer",
      "tool_calls": [{"name", "arguments", "accepted", "reason"}],
-     "sources": [{"id", "title", "source_page"}], "withheld": {"next": 1, "later": 2}}
+     "sources": [{"id", "title", "source_page"}], "withheld": {"next": true, "later": false}}
 
 The API is stateless: the client sends back `progress` and `pending` from the last response.
 A client could forge them, but progress is the user's own claim anyway, so forging only spoils
@@ -85,9 +85,9 @@ def create_app(pipeline: Pipeline):
                 {"id": c.item.id, "title": c.item.title, "source_page": c.item.chunk.source_page}
                 for c in final.allowed
             ],
-            "withheld": {
-                "next": sum(1 for n in final.withheld if n.is_boundary),
-                "later": sum(1 for n in final.withheld if not n.is_boundary),
+            "withheld": {  # presence only, like the prompt (D28)
+                "next": any(n.is_boundary for n in final.withheld),
+                "later": any(not n.is_boundary for n in final.withheld),
             },
         }
 

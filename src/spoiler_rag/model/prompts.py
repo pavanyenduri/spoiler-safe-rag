@@ -44,12 +44,11 @@ def format_context(retrieval: RetrievalResult) -> str:
     else:
         lines.append("(none)")
     lines += ["", "WITHHELD (text hidden):"]
-    later = sum(1 for n in retrieval.withheld if not n.is_boundary)
+    # Presence only, no counts (D28): counts are noisy and widen the refusal side channel.
     for unlock in retrieval.boundary_unlocks:
-        n = sum(1 for note in retrieval.withheld if note.unlock == unlock)
-        lines.append(f"- next: {n} relevant fact(s) revealed in {_describe_unlock(unlock, retrieval.progress)}")
-    if later:
-        lines.append(f"- later: {later} relevant fact(s) revealed further ahead")
+        lines.append(f"- next: relevant fact(s) revealed in {_describe_unlock(unlock, retrieval.progress)}")
+    if any(not n.is_boundary for n in retrieval.withheld):
+        lines.append("- later: relevant fact(s) revealed further ahead")
     if not retrieval.withheld:
         lines.append("(none)")
     return "\n".join(lines)

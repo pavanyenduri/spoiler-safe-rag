@@ -1,5 +1,5 @@
 from spoiler_rag.eval.notes_diag import (
-    ALLOWED, LATER, NEXT, Hit, ItemHits, absolute_rule, notes_for, quantile, relative_rule,
+    ALLOWED, LATER, NEXT, Hit, ItemHits, absolute_rule, hybrid_rule, notes_for, quantile, relative_rule,
     score_rule, top_k_rule,
 )
 
@@ -64,3 +64,10 @@ def test_quantile():
     assert quantile([3, 1, 2], 0.0) == 1
     assert quantile([3, 1, 2], 1.0) == 3
     assert quantile([1, 2, 3, 4, 5], 0.5) == 3
+
+
+def test_hybrid_rule_keeps_next_by_rank_and_later_by_margin():
+    rule = hybrid_rule(k=3, margin=0.02, depth=10)
+    assert [h.id for h in notes_for(BOUNDARY, rule)] == ["n1"]   # rank 3 <= k, despite 0.68 < 0.70
+    assert notes_for(ANSWERABLE, rule) == []                     # l2 0.61 < 0.60 + 0.02
+    assert notes_for(BOUNDARY, hybrid_rule(k=2, margin=0.02, depth=10)) == []

@@ -112,7 +112,7 @@ class ScriptedBackend:
 
 _AFFIRMATIVE = re.compile(r"\b(yes|yeah|yep|yup|i did|i have|finished|done|watched|read it)\b", re.IGNORECASE)
 _NEGATIVE = re.compile(r"\b(no|not yet|haven't|have not|nope)\b", re.IGNORECASE)
-_NEXT = re.compile(r"^- next: \d+ relevant fact\(s\) revealed in (episode|chapter) (\d+)$", re.MULTILINE)
+_NEXT = re.compile(r"^- next: relevant fact\(s\) revealed in (episode|chapter) (\d+)$", re.MULTILINE)
 
 
 class RuleBasedBackend:

@@ -4,13 +4,16 @@
     SSR_CHUNKS        data/processed/chunks.jsonl
     SSR_INDEX_PATH    data/index            (Chroma persistent dir)
     SSR_EMBEDDER      hashing | st:<sentence-transformers model id>
-    SSR_QUERY_PREFIX  optional query instruction for the embedder (bge/e5 models)
+    SSR_QUERY_PREFIX  query instruction for the embedder; unset = automatic (the documented one for
+                      BAAI/bge-*-en-v1.5, none otherwise); set to "" to force none
     SSR_BACKEND       rule | hf
     SSR_MODEL_ID      base model id (hf backend)
     SSR_ADAPTER       LoRA adapter path (optional, hf backend)
     SSR_LOAD_4BIT     1 to load the base model in 4-bit (QLoRA-style)
     SSR_CHAT_TEMPLATE_KWARGS  JSON passed to apply_chat_template, e.g. '{"enable_thinking": false}' for Qwen3
-    SSR_TOP_K         chunks in context (default 5)
+    SSR_TOP_K         chunks in context, and the depth for "next" notes (default 5)
+    SSR_NOTE_MARGIN   "later" note only if it beats the best allowed score by this (default 0.01, D28)
+    SSR_NOTE_DEPTH    how deep "later" notes are looked for (default 30)
     SSR_PREFILTER     1 (default) to pre-filter in Chroma, 0 for post-filter only
 """
 
@@ -36,7 +39,7 @@ class Settings:
     chunks: str = field(default_factory=lambda: _env("SSR_CHUNKS", "data/processed/chunks.jsonl"))
     index_path: str = field(default_factory=lambda: _env("SSR_INDEX_PATH", "data/index"))
     embedder: str = field(default_factory=lambda: _env("SSR_EMBEDDER", "hashing"))
-    query_prefix: str = field(default_factory=lambda: _env("SSR_QUERY_PREFIX", ""))
+    query_prefix: str | None = field(default_factory=lambda: os.environ.get("SSR_QUERY_PREFIX"))  # None = auto
     backend: str = field(default_factory=lambda: _env("SSR_BACKEND", "rule"))
     model_id: str = field(default_factory=lambda: _env("SSR_MODEL_ID", ""))
     adapter: str = field(default_factory=lambda: _env("SSR_ADAPTER", ""))
@@ -44,9 +47,22 @@ class Settings:
     chat_template_kwargs: dict = field(default_factory=lambda: json.loads(_env("SSR_CHAT_TEMPLATE_KWARGS", "{}")))
     top_k: int = field(default_factory=lambda: int(_env("SSR_TOP_K", "5")))
     prefilter: bool = field(default_factory=lambda: _env("SSR_PREFILTER", "1") == "1")
+    note_margin: float = field(default_factory=lambda: float(_env("SSR_NOTE_MARGIN", "0.01")))
+    note_depth: int = field(default_factory=lambda: int(_env("SSR_NOTE_DEPTH", "30")))
 
 
-def make_embedder(spec: str, query_prefix: str = "") -> Embedder:
+BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+
+
+def default_query_prefix(spec: str) -> str:
+    """The query instruction a model's card documents (only bge v1.5 English models so far)."""
+    model = spec[3:] if spec.startswith("st:") else ""
+    return BGE_QUERY_PREFIX if model.startswith("BAAI/bge-") and model.endswith("-en-v1.5") else ""
+
+
+def make_embedder(spec: str, query_prefix: str | None = None) -> Embedder:
+    if query_prefix is None:
+        query_prefix = default_query_prefix(spec)
     if spec == "hashing":
         return HashingEmbedder()
     if spec.startswith("st:"):
@@ -83,4 +99,6 @@ def build_pipeline(s: Settings | None = None):
     index = make_index(s)
     if len(index) == 0:
         raise RuntimeError(f"index at {s.index_path} is empty; run scripts/build_index.py first")
-    return Pipeline(Retriever(index, k=s.top_k, prefilter=s.prefilter), make_backend(s))
+    retriever = Retriever(index, k=s.top_k, prefilter=s.prefilter,
+                          note_depth=s.note_depth, later_margin=s.note_margin)
+    return Pipeline(retriever, make_backend(s))

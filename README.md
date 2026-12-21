@@ -65,7 +65,7 @@ pytest                     # with pip, inside the activated venv
 python scripts/collect_wiki.py --chapters 1-149 --episodes 1-96
 # 2. Chunk and tag  -> data/processed/chunks.jsonl
 python scripts/build_corpus.py
-# 3. Embed into Chroma  -> data/index   (hashing = smoke test; use SSR_EMBEDDER=st:<model> for real)
+# 3. Embed into Chroma  -> data/index   (hashing = smoke test; for real: SSR_EMBEDDER=st:BAAI/bge-base-en-v1.5)
 python scripts/build_index.py
 # 4. Evaluate  -> outputs/eval/<name>/{metrics.json,records.jsonl}
 python scripts/run_eval.py --items annotations/eval/examples.jsonl --out outputs/eval/smoke

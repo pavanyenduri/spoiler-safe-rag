@@ -1,7 +1,7 @@
 """Withheld-note diagnostics: how well does a rule pick the *relevant* withheld chunks?
 
-A withheld note tells the model "a relevant fact is revealed later / in the next unit". The current
-rule (any withheld chunk in the global top-k) has two failure modes:
+A withheld note tells the model "a relevant fact is revealed later / in the next unit". The first
+rule (any withheld chunk in the global top-k) had two failure modes:
 
 - false negatives: a real boundary fact is crowded out of the top-k by chunks the user has seen;
 - false positives: loosely related later chunks become notes, so the model deflects answerable
@@ -67,6 +67,12 @@ def relative_rule(margin: float, depth: int) -> Rule:
         best = it.best_allowed
         return h.rank <= depth and (best is None or h.score >= best + margin)
     return rule
+
+
+def hybrid_rule(k: int, margin: float, depth: int) -> Rule:
+    """What the Retriever does (D28): NEXT hits by top-k (recall), LATER hits by relative margin (precision)."""
+    relative = relative_rule(margin, depth)
+    return lambda h, it: h.rank <= k if h.kind == NEXT else relative(h, it)
 
 
 def notes_for(item: ItemHits, rule: Rule) -> list[Hit]:

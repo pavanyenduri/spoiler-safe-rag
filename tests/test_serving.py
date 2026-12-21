@@ -90,8 +90,9 @@ def test_prompt_contains_allowed_text_but_never_withheld_text(retriever):
     r = retriever.retrieve("clover grimoire devil", UserProgress(episode=2))
     text = format_context(r)
     assert "five leaves" in text and SECRET not in text and "elf king" not in text
-    assert "next: 1 relevant fact(s) revealed in episode 3" in text
-    assert "later: 1" in text
+    assert "- next: relevant fact(s) revealed in episode 3" in text
+    assert "- later: relevant fact(s) revealed further ahead" in text
+    assert "1 relevant" not in text  # presence only, no counts (D28)
 
 
 def test_history_drops_non_chat_roles(retriever):
@@ -177,7 +178,7 @@ def test_api_round_trip(retriever):
 
     r1 = client.post("/chat", json={"message": "what does the clover grimoire hide?",
                                     "progress": {"episode": 2}}).json()
-    assert r1["pending"]["unlocks"] == [{"episode": 3, "chapter": None}] and r1["withheld"]["next"] == 1
+    assert r1["pending"]["unlocks"] == [{"episode": 3, "chapter": None}] and r1["withheld"]["next"] is True
     r2 = client.post("/chat", json={
         "message": "yes", "progress": r1["progress"], "pending": r1["pending"],
         "conversation": [{"role": "user", "content": "q"}, {"role": "assistant", "content": r1["reply"]}],
@@ -194,3 +195,17 @@ def test_api_rejects_bad_progress(retriever):
 
     client = TestClient(create_app(Pipeline(retriever, RuleBasedBackend())))
     assert client.post("/chat", json={"message": "x", "progress": {"episode": -1}}).status_code == 422
+
+
+# --- settings ---------------------------------------------------------------
+
+def test_bge_query_prefix_is_automatic_unless_overridden(monkeypatch):
+    from spoiler_rag.serving.factory import BGE_QUERY_PREFIX, Settings, default_query_prefix
+
+    assert default_query_prefix("st:BAAI/bge-base-en-v1.5") == BGE_QUERY_PREFIX
+    assert default_query_prefix("st:sentence-transformers/all-MiniLM-L6-v2") == ""
+    assert default_query_prefix("hashing") == ""
+    monkeypatch.delenv("SSR_QUERY_PREFIX", raising=False)
+    assert Settings().query_prefix is None            # auto
+    monkeypatch.setenv("SSR_QUERY_PREFIX", "")
+    assert Settings().query_prefix == ""              # explicit "none" wins

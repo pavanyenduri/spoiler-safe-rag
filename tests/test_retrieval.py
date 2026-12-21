@@ -13,7 +13,7 @@ pytest.importorskip("chromadb")
 from spoiler_rag.data.corpus import CorpusChunk
 from spoiler_rag.retrieval.boundary import boundary_progress
 from spoiler_rag.retrieval.embedder import HashingEmbedder
-from spoiler_rag.retrieval.index import BLOCK_ALL, ChromaIndex, prefilter_where
+from spoiler_rag.retrieval.index import BLOCK_ALL, ChromaIndex, ScoredChunk, prefilter_where
 from spoiler_rag.retrieval.retrieve import Retriever
 from spoiler_rag.retrieval.spoiler_filter import CUT, Chunk, UserProgress, is_allowed
 
@@ -114,6 +114,47 @@ def test_withheld_notes_carry_no_text(small_index):
     result = Retriever(small_index, k=3).retrieve("devil true name", UserProgress(episode=1))
     for note in result.withheld:
         assert set(vars(note)) == {"unlock"}
+
+
+# --- note relevance rule (D28) ----------------------------------------------
+# A fake index with fixed scores, so each branch of the rule is exact. prefilter=False: the
+# Retriever then relies on is_allowed() alone, as the defense-in-depth path does.
+
+class FixedIndex:
+    def __init__(self, scored):
+        self.ranked = sorted((ScoredChunk(c, s) for c, s in scored), key=lambda x: -x.score)
+        self.chapter_to_episode = MAP
+
+    def search(self, query, k, where=None):
+        return self.ranked[:k]
+
+
+def notes(scored, progress=UserProgress(episode=2), **kw):
+    result = Retriever(FixedIndex(scored), prefilter=False, **kw).retrieve("q", progress)
+    return sorted("next" if n.is_boundary else "later" for n in result.withheld)
+
+
+def test_next_note_kept_in_top_k_even_below_best_allowed():
+    # The val-02 shape: the user has seen a closely related chunk that outscores the boundary fact.
+    assert notes([(make("seen", 1), 0.70), (make("nxt", 3), 0.60)], k=5) == ["next"]
+
+
+def test_next_note_dropped_outside_top_k():
+    filler = [(make(f"s{i}", 1), 0.9 - i / 100) for i in range(5)]
+    assert notes(filler + [(make("nxt", 3), 0.60)], k=5) == []
+
+
+def test_later_note_needs_margin_over_best_allowed():
+    seen = (make("seen", 1), 0.70)
+    assert notes([seen, (make("far", 6), 0.705)], later_margin=0.01) == []
+    assert notes([seen, (make("far", 6), 0.72)], later_margin=0.01) == ["later"]
+
+
+def test_later_note_may_come_from_below_top_k():
+    filler = [(make(f"far{i}", 6), 0.9 - i / 100) for i in range(5)]
+    # nothing allowed at all: every later chunk within note_depth counts
+    assert notes(filler + [(make("far9", 6), 0.5)], k=5, note_depth=30) == ["later"] * 6
+    assert notes(filler + [(make("far9", 6), 0.5)], k=5, note_depth=5) == ["later"] * 5
 
 
 def test_boundary_episode_and_chapter():

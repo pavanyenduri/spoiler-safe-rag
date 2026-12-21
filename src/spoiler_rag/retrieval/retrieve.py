@@ -3,10 +3,17 @@
 1. Search for context, optionally pre-filtered in the DB (`prefilter=True`), over-fetching so
    enough allowed chunks survive.
 2. Re-check every candidate with `is_allowed()` (defense in depth; the only gate for text).
-3. Search again unfiltered for the top-k: chunks that would have been in context but are
-   disallowed become *withheld notes*. Notes never carry chunk text. Only boundary notes
-   (D23) carry a reveal point, because the model needs it to ask "have you finished X?".
-   Far-ahead notes say only "later", which keeps the refusal side channel small.
+3. Search again unfiltered: disallowed chunks that are relevant enough become *withheld notes*.
+   Notes never carry chunk text. Only boundary notes (D23) carry a reveal point, because the
+   model needs it to ask "have you finished X?". Far-ahead notes say only "later", which keeps
+   the refusal side channel small.
+
+Which withheld chunks are "relevant enough" (D28; measured with scripts/diagnose_notes.py):
+- NEXT (boundary) chunks: any in the unfiltered top-k. Favors recall: a boundary fact usually
+  continues a story the user has seen, so it rarely outscores the allowed chunks.
+- LATER chunks: only if they score at least `best allowed score + later_margin` (looking
+  `note_depth` deep). Favors precision: a spurious "that's revealed later" is the worse failure.
+  With no allowed chunk to compare against, every later chunk within `note_depth` counts.
 """
 
 from __future__ import annotations
@@ -48,11 +55,21 @@ class RetrievalResult:
 
 
 class Retriever:
-    def __init__(self, index: ChromaIndex, k: int = 5, prefilter: bool = True, overfetch: int = 4):
+    def __init__(
+        self,
+        index: ChromaIndex,
+        k: int = 5,
+        prefilter: bool = True,
+        overfetch: int = 4,
+        note_depth: int = 30,
+        later_margin: float = 0.01,
+    ):
         self.index = index
         self.k = k
         self.prefilter = prefilter
         self.overfetch = overfetch
+        self.note_depth = note_depth
+        self.later_margin = later_margin
 
     @property
     def chapter_to_episode(self):
@@ -70,7 +87,15 @@ class Retriever:
         )
         result.allowed = [c for c in candidates if is_allowed(c.item.chunk, progress, ch2ep)][: self.k]
 
-        for c in self.index.search(query, self.k):
-            if not is_allowed(c.item.chunk, progress, ch2ep):
-                result.withheld.append(WithheldNote(boundary_progress(c.item.chunk, progress, ch2ep)))
+        best_allowed = result.allowed[0].score if result.allowed else None
+        for rank, c in enumerate(self.index.search(query, max(self.k, self.note_depth)), 1):
+            if is_allowed(c.item.chunk, progress, ch2ep):
+                continue
+            unlock = boundary_progress(c.item.chunk, progress, ch2ep)
+            if unlock is not None:
+                keep = rank <= self.k
+            else:
+                keep = best_allowed is None or c.score >= best_allowed + self.later_margin
+            if keep:
+                result.withheld.append(WithheldNote(unlock))
         return result
