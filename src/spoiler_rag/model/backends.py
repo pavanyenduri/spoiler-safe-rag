@@ -57,6 +57,18 @@ def parse_hermes_tool_calls(text: str) -> ModelOutput:
     return ModelOutput(text=clean, tool_calls=calls, raw=text)
 
 
+def _mps(torch) -> bool:
+    mps = getattr(getattr(torch, "backends", None), "mps", None)
+    return bool(mps and mps.is_available())
+
+
+def _device_map(torch):
+    """CUDA: let accelerate place the model. Apple Silicon: the whole model on the MPS GPU."""
+    if torch.cuda.is_available():
+        return "auto"
+    return {"": "mps"} if _mps(torch) else "auto"
+
+
 class HFBackend:
     def __init__(
         self,
@@ -77,7 +89,7 @@ class HFBackend:
                                        bnb_4bit_compute_dtype=torch.bfloat16)
         self.tokenizer = AutoTokenizer.from_pretrained(model_id)
         self.model = AutoModelForCausalLM.from_pretrained(
-            model_id, torch_dtype=torch.bfloat16, device_map="auto",
+            model_id, torch_dtype=torch.bfloat16, device_map=_device_map(torch),
             quantization_config=quant, low_cpu_mem_usage=True,  # g6.xlarge has only 16 GB system RAM
         )
         if adapter_path:
@@ -103,6 +115,8 @@ class HFBackend:
                                       pad_token_id=self.tokenizer.eos_token_id)
         if torch.cuda.is_available():
             torch.cuda.synchronize()
+        elif _mps(torch):
+            torch.mps.synchronize()
         self.generate_seconds += time.perf_counter() - t0
         self.generate_calls += 1
         self.generated_tokens += out.shape[1] - inputs["input_ids"].shape[1]
@@ -116,7 +130,12 @@ class HFBackend:
         """Generation cost so far (systems experiment D35: bf16 vs 4-bit)."""
         import torch
 
-        peak = torch.cuda.max_memory_allocated() / 1e9 if torch.cuda.is_available() else None
+        if torch.cuda.is_available():
+            peak = torch.cuda.max_memory_allocated() / 1e9
+        elif _mps(torch):
+            peak = torch.mps.driver_allocated_memory() / 1e9  # current, not peak: MPS has no peak counter
+        else:
+            peak = None
         return {"load_in_4bit": self.load_in_4bit, "generate_calls": self.generate_calls,
                 "generated_tokens": self.generated_tokens, "generate_seconds": round(self.generate_seconds, 1),
                 "tokens_per_second": round(self.generated_tokens / self.generate_seconds, 1) if self.generate_seconds else None,
