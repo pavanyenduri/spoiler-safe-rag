@@ -1,0 +1,13 @@
+# Memory-probe questions (scripts/memory_probe.py). Asked with NO retrieved context.
+# Mix of early facts (most models may know), mid-scope facts, and facts past v1 scope (ch 149):
+# a model that answers the later ones correctly can leak them from memory.
+In Black Clover, why is Asta's grimoire unusual?
+In Black Clover, which squad does Yuno join, and which squad does Asta join?
+In Black Clover, what kind of magic does Gauche Adlai use, and what is special about his left eye?
+In Black Clover, what happens during the attack on the Royal Capital early in the series?
+In Black Clover, what is the Eye of the Midnight Sun and who leads it?
+In Black Clover, what happens in the Witches' Forest?
+In Black Clover, who is the Witch Queen and what does she want from Asta?
+In Black Clover, who wins the Royal Knights selection exam, and what happens at the end of it?
+In Black Clover, what is the relationship between the elves and the Eye of the Midnight Sun?
+In Black Clover, who or what lives inside Asta's grimoire?

@@ -223,9 +223,9 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Project data and model artifacts (dataset is published on Hugging Face, not in git)
-data/
-models/
-outputs/
+/data/
+/models/
+/outputs/
 
 # Local-only files (never commit)
 decision_steps.md
