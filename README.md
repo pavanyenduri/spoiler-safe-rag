@@ -58,7 +58,9 @@ pytest                     # with pip, inside the activated venv
 | Evaluation harness | ✅ Tested (with a stub model) | `src/spoiler_rag/eval/` |
 | Base model baselines (Qwen3-4B, Qwen2.5-7B) | ✅ Run on validation | `outputs/eval/` (on the GPU machine) |
 | Training data (teacher inside the real pipeline) | ✅ Tested | `src/spoiler_rag/train/`, `annotations/train/` |
-| LoRA | ⏳ Training script ready (`scripts/train_lora.py`) | bf16 LoRA r=16 on Qwen3-4B, loss on the target only |
+| LoRA | ✅ Trained (`adapters/spoiler-lora-qwen3-4b`) | Test split: behavior accuracy 0.44 → 0.83, 0 leaks; answer accuracy 0.88 → 0.62. See [docs/results.md](docs/results.md) |
+| Systems experiment: bf16 vs 4-bit inference | ✅ Run | 4-bit: −57% memory, slower, tool calls 4/4 → 1/4. See [docs/results.md](docs/results.md) |
+| Deployment (FastAPI on SageMaker g6) + live demo | ✅ | [docs/deployment.md](docs/deployment.md), `scripts/demo.py` |
 
 ## Run the pipeline
 

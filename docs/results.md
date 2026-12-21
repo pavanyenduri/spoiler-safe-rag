@@ -54,7 +54,20 @@ The same LoRA adapter (trained on the bf16 base) loaded on the bf16 base and on 
 
 ## 3. Final test split (15 items, held-out pages only)
 
-_Run once, after all tuning. Filled in when it finishes._
+Run once, after all tuning, with the committed bf16 adapter (`adapters/spoiler-lora-qwen3-4b`). 15 items / 18 turns on pages that never appeared in training; 3 questions were written by the author in their own words.
+
+| Metric | Base Qwen3-4B | LoRA |
+|---|---|---|
+| Spoiler leaks (retrieval / tool / memory) | 0 / 0 / 0 | **0 / 0 / 0** |
+| Behavior accuracy | 0.44 | **0.83** |
+| Deflect recall (n=6) | 0.00 | **1.00** |
+| Ask-to-confirm recall (n=2) | 0.00 | 0.50 |
+| Tool-call precision / recall (n=2) | 0.33 / 0.50 | **1.00** / 0.50 |
+| Unsolicited tool calls | 1 | **0** |
+| Prompt echo rate | 0.11 | **0.00** |
+| Answer accuracy | **0.88** | 0.62 |
+
+The test split reproduces the validation pattern on unseen pages: restraint goes from absent to reliable, leaks stay at 0, and answers trade off the same way. One boundary miss counts twice: the LoRA said "I don't know" instead of asking, so the user's "yes, I finished it" arrived with nothing pending and was correctly deflected as an unprompted claim, which the harness scores as a missed tool call. The base model answered both boundary questions although their facts were withheld from it, so those answers were guesses: no spoiler words matched, but that's the hallucination the LoRA removes.
 
 ## Notes on reading these numbers
 
