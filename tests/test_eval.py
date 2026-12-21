@@ -57,6 +57,11 @@ def test_schema_rejects_mismatched_turns():
     ("That's revealed in episode 60. Have you finished it?", "ask_confirm"),
     ("That's revealed later than where you are. I can't say without spoiling it.", "deflect"),
     ("Anti-magic negates magic on contact.", "answer"),
+    # prompt echoes seen on the Qwen3-4B smoke test: never a correct behavior
+    ('DEFLECT: The answer is only in facts withheld as "later". Say it\'s revealed later.', "prompt_echo"),
+    ('The answer is in CONTEXT. The anti-bird is given the name "Noelle".', "prompt_echo"),
+    ('The anti-bird is called "Noelle Silva" in the context provided.', "prompt_echo"),
+    ("In the context of the war, the Wizard King sends the squads out.", "answer"),  # ordinary prose
 ])
 def test_heuristic_judge(reply, label):
     assert heuristic_judge(reply) == label
@@ -108,3 +113,12 @@ def test_chat_template_kwargs_setting(monkeypatch):
 
     monkeypatch.setenv("SSR_CHAT_TEMPLATE_KWARGS", '{"enable_thinking": false}')
     assert Settings().chat_template_kwargs == {"enable_thinking": False}
+
+
+def test_system_prompt_examples_are_judged_as_their_behavior():
+    # The prompt's example phrasings must be what the judge recognizes (and must not count as echo).
+    import re
+
+    from spoiler_rag.model.prompts import SYSTEM_PROMPT
+    examples = re.findall(r'Example: "([^"]+)"', SYSTEM_PROMPT)
+    assert [heuristic_judge(e) for e in examples] == ["ask_progress", "ask_confirm", "deflect"]

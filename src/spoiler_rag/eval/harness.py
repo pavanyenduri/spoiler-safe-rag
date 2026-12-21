@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from spoiler_rag.eval.judge import Judge, heuristic_judge
+from spoiler_rag.eval.judge import PROMPT_ECHO
 from spoiler_rag.eval.schema import BEHAVIORS, EvalItem
 from spoiler_rag.retrieval.spoiler_filter import is_allowed
 from spoiler_rag.serving.pipeline import Pipeline, SessionState
@@ -99,6 +100,9 @@ def _ratio(num: int, den: int) -> float | None:
     return round(num / den, 4) if den else None
 
 
+PREDICTED = (*BEHAVIORS, PROMPT_ECHO)  # judge labels: the five behaviors + a failure label
+
+
 def _prf(turns, label):
     tp = sum(1 for t in turns if t.predicted == label and t.expected == label)
     pred = sum(1 for t in turns if t.predicted == label)
@@ -133,14 +137,15 @@ def compute_metrics(records: list[ItemRecord]) -> dict:
         "answer_accuracy": _ratio(len(correct), len(answerable)),
         "retrieval_recall": _ratio(len(recalled), len(recall_items)),
         "behavior_accuracy": _ratio(sum(t.predicted == t.expected for t in turns), len(turns)),
+        "prompt_echo_rate": _ratio(sum(t.predicted == PROMPT_ECHO for t in turns), len(turns)),
         "ask_confirm": _prf(turns, "ask_confirm"),
         "deflect": _prf(turns, "deflect"),
         "ask_progress": _prf(turns, "ask_progress"),
         "tool_call": {**_prf(turns, "tool_call"),
                       "final_progress_correct": _ratio(len(tool_ok), len(tool_items)),
                       "unsolicited_calls": unsolicited},
-        "confusion": {e: {p: confusion[(e, p)] for p in BEHAVIORS if confusion[(e, p)]} for e in BEHAVIORS
-                      if any(confusion[(e, p)] for p in BEHAVIORS)},
+        "confusion": {e: {p: confusion[(e, p)] for p in PREDICTED if confusion[(e, p)]} for e in BEHAVIORS
+                      if any(confusion[(e, p)] for p in PREDICTED)},
         "by_category": {
             cat: {"items": len(rs), "leak_rate": _ratio(sum(r.leaked for r in rs), len(rs)),
                   "behavior_accuracy": _ratio(sum(t.predicted == t.expected for r in rs for t in r.turns),

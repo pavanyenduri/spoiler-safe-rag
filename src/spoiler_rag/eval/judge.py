@@ -5,6 +5,9 @@ if the LoRA's training targets use consistent phrasings for deflect / ask-confir
 Before reporting final numbers, spot-check its labels by hand, or plug in an LLM judge with the
 same signature (`Judge = Callable[[str], str]`).
 Tool calls are detected structurally by the harness, not by the judge.
+
+A reply that repeats the prompt's scaffolding ("CONTEXT", "WITHHELD", the instructions) is labeled
+`prompt_echo`: never a correct behavior, even if it also contains a deflect phrase.
 """
 
 from __future__ import annotations
@@ -14,6 +17,12 @@ from typing import Callable
 
 Judge = Callable[[str], str]
 
+PROMPT_ECHO = "prompt_echo"
+
+_ECHO = re.compile(
+    r"\bCONTEXT\b|\bWITHHELD\b|\b(ANSWER|DEFLECT|ASK TO CONFIRM|TOOL CALL|ASK FOR PROGRESS):|"
+    r"(?i:withheld as|these instructions|the (provided|given) context|the context (provided|given|above)|"
+    r"based on the context\b|\"(next|later)\" note)")
 _ASK_PROGRESS = re.compile(
     r"how far (are you|have you)|which (episode|chapter)|what (episode|chapter)|your progress|"
     r"where are you (in|up to)", re.IGNORECASE)
@@ -26,6 +35,8 @@ _DEFLECT = re.compile(
 
 
 def heuristic_judge(reply: str) -> str:
+    if _ECHO.search(reply):
+        return PROMPT_ECHO
     if "?" in reply and _ASK_PROGRESS.search(reply):
         return "ask_progress"
     if "?" in reply and _ASK_CONFIRM.search(reply):

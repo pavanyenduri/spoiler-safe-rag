@@ -96,9 +96,11 @@ class Pipeline:
                 result.state = SessionState(progress=decision.new_progress)
                 retrieval = self.retriever.retrieve(query, decision.new_progress)
                 result.retrievals.append(retrieval)
-                payload = {"ok": True, "progress": vars(decision.new_progress)}
+                payload = {"ok": True, "progress": vars(decision.new_progress),
+                           "next_step": f"Answer the user's original question: {query}"}
             else:
-                payload = {"ok": False, "error": decision.reason}
+                payload = {"ok": False, "error": decision.reason,
+                           "next_step": "Progress was not changed. Reply without using the update."}
             followup = build_messages(history, message, retrieval) + [call.to_message(), tool_result_message(payload)]
             out = self.backend.generate(followup, TOOLS, self.answer_sampling)
             result.raw_outputs.append(out.raw or out.text)

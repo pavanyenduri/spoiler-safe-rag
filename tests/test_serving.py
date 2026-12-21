@@ -159,6 +159,15 @@ def test_confirmation_turn_retrieves_with_the_original_question(retriever):
     assert calls == ["q", "q"]  # pending query, before and after the progress update
 
 
+def test_accepted_tool_result_repeats_the_original_question(retriever):
+    # Smoke-test bug: after an accepted call the model said "You've confirmed..." and never answered.
+    backend = ScriptedBackend([ModelOutput("", [call(episode=3)]), ModelOutput("answer")])
+    Pipeline(retriever, backend).handle([], "yes I finished it", SessionState(UserProgress(episode=2), PENDING))
+    tool_msg = backend.calls[1][0][-1]
+    assert tool_msg["role"] == "tool" and '"ok": true' in tool_msg["content"]
+    assert "original question: q" in tool_msg["content"]
+
+
 def test_no_progress_asks_for_progress(retriever):
     t = Pipeline(retriever, RuleBasedBackend()).handle([], "who is the hero?", SessionState(UserProgress()))
     assert "how far are you" in t.reply.lower()

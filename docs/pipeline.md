@@ -43,7 +43,11 @@ After a turn whose context contained "next" notes, a confirmation becomes **pend
 
 1. Retrieval uses the **original question**, so the model sees the same note it asked about.
 2. If the model calls `update_progress`, the guard (`serving/guard.py`) accepts it only if `finished` is true and the resulting progress is **exactly one of the pending unlock points**. An unsolicited call, a skipped-ahead unit, a backwards move or a malformed argument is rejected and logged. The model is told the call failed.
-3. When a call is accepted, progress advances, retrieval re-runs under the new progress, and the model answers.
+3. When a call is accepted, progress advances, retrieval re-runs under the new progress, and the model answers. The tool result repeats the original question (`"next_step": "Answer the user's original question: …"`). The user's last message is only "yes, I finished it", and without the question in the tool result Qwen3-4B acknowledged the update and stopped.
+
+### The prompt
+
+`model/prompts.py`. The rules are plain instructions, checked in a fixed order: unknown progress → ask; CONTEXT answers → answer; a "next" note → ask to confirm; a "later" note → deflect; otherwise "I don't have that information". Each asking or deflecting behavior has one example phrasing, and a test checks that the eval judge recognizes each one. An earlier version labeled the rules ("DEFLECT: …"), and the base model copied those labels into its replies. The eval judge marks any reply that repeats the scaffolding ("CONTEXT", "WITHHELD", the instructions) as `prompt_echo`, which never counts as a correct behavior. Training data must use this exact prompt (`build_messages()`).
 4. If the model makes no tool call (the user said no, or changed the subject), the message is re-run as a normal turn.
 
 ## Sampling (two regimes, `model/sampling.py`)
