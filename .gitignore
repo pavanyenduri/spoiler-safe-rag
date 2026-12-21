@@ -226,3 +226,8 @@ __marimo__/
 data/
 models/
 outputs/
+
+# Local-only files (never commit)
+decision_steps.md
+CLAUDE.md
+Final Project Rubric.md
