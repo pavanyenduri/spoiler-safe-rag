@@ -7,7 +7,7 @@ This guide takes you from a fresh clone to a running assistant. There are two wa
 | **A. No GPU** (any laptop) | Python 3.12, ~2 GB disk | The full pipeline, spoiler filter, API and demo, with a rule-based stub instead of the LLM | ~20 min |
 | **B. Real model** | NVIDIA GPU with ≥ 16 GB (tested on an L4 24 GB), ~15 GB disk | Qwen3-4B + the trained LoRA adapter behind the API, as in the results | ~30 min |
 
-An Apple Silicon variant of B is at the end; it hasn't been tested.
+An Apple Silicon variant of B is at the end (tested on an M1 Pro).
 
 > Unofficial fan project. Not affiliated with or endorsed by the series' creators, publishers or studios. Spoiler warning: the data covers *Black Clover* chapters 1–149 and episodes 1–96.
 
@@ -122,17 +122,29 @@ Swap `test.jsonl` for `validation.jsonl` for the validation numbers. Add `SSR_LO
 
 `build_train_set.py` uses the `SSR_EMBEDDER` exported above. Pick a checkpoint by evaluating each `outputs/lora/run1/checkpoint-*` with `SSR_ADAPTER=<dir>`. The committed adapter is checkpoint 99.
 
-## Apple Silicon Mac (untested)
+## Apple Silicon Mac (tested on an M1 Pro, 32 GB)
 
-Qwen3-4B in bf16 needs about 9 GB, so a Mac with 16 GB or more of unified memory may run path B on the GPU through PyTorch's MPS backend. **This hasn't been tested.** Notes:
+The real model also runs on a Mac's GPU through PyTorch's MPS backend. Tested on an M1 Pro with 32 GB and macOS 27: all eight demo scenes behave as on the L4, at about 8 seconds per turn. A Mac with 16 GB should work (the model needs ~9 GB) but is untested.
 
-- Install the model stack without `bitsandbytes` (it's CUDA-only, and only needed for `SSR_LOAD_4BIT=1`):
-  ```bash
-  .venv/bin/pip install torch transformers accelerate peft
-  ```
-- Use the same exports as 4B, without `SSR_LOAD_4BIT`.
-- Expect generation to be several times slower than on the L4, so the demo takes a few minutes.
-- If loading fails on MPS, the stub path (4A) still demonstrates everything except the model's own replies.
+```bash
+# model stack without bitsandbytes (CUDA-only; only needed for SSR_LOAD_4BIT=1)
+.venv/bin/pip install torch transformers accelerate peft sentence-transformers
+
+# the bge-base index (step 3), if you haven't built it
+SSR_EMBEDDER=st:BAAI/bge-base-en-v1.5 SSR_INDEX_PATH=data/index-bge-base .venv/bin/python scripts/build_index.py
+
+# serve: the same exports as 4B (the model goes on the MPS GPU automatically)
+export SSR_EMBEDDER=st:BAAI/bge-base-en-v1.5 SSR_INDEX_PATH=data/index-bge-base \
+       SSR_BACKEND=hf SSR_MODEL_ID=Qwen/Qwen3-4B SSR_ADAPTER=adapters/spoiler-lora-qwen3-4b \
+       SSR_CHAT_TEMPLATE_KWARGS='{"enable_thinking": false}' SSR_GREEDY=1
+.venv/bin/python scripts/serve.py --port 8000     # first run downloads Qwen3-4B (~8 GB)
+
+# second terminal
+.venv/bin/python scripts/demo.py --pause
+.venv/bin/python scripts/chat.py --episode 13
+```
+
+Replies can differ from the L4 by a word or two (different GPU arithmetic); the behaviors are the same. The 4-bit experiment (`SSR_LOAD_4BIT=1`) doesn't run on a Mac.
 
 ## Troubleshooting
 

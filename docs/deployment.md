@@ -64,6 +64,10 @@ It walks through eight scenes: no progress, a normal answer, the boundary flow (
 
 Type a question and press Enter. `/progress episode=30 chapter=80` changes progress, `/reset` starts over, `/quit` exits. Tool calls and progress changes are shown as they happen.
 
+## On a Mac
+
+The same API runs on Apple Silicon with the real model (the backend places it on the MPS GPU). Tested on an M1 Pro, 32 GB: all demo scenes behave as on the L4, at about 8 seconds per turn. Steps: [local_run.md](../local_run.md#apple-silicon-mac-tested-on-an-m1-pro-32-gb).
+
 ## Without a GPU
 
 `SSR_BACKEND=rule` (the default) serves the same API with a deterministic stub instead of the LLM, and `SSR_EMBEDDER=hashing` avoids downloading an embedder. Useful for testing the API and the spoiler gate; the replies are not model output.
