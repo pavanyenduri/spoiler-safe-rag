@@ -33,6 +33,7 @@ class TurnRecord:
     tool_calls: list[dict]
     progress_after: dict
     retrieval_leak: bool
+    raw_outputs: list[str]  # unparsed model text: check here when tool calls don't parse
 
 
 @dataclass
@@ -87,7 +88,7 @@ def run_item(pipeline: Pipeline, item: EvalItem, judge: Judge = heuristic_judge)
             context_ids=[[c.item.id for c in r.allowed] for r in turn.retrievals],
             tool_calls=[{"name": t.call.name, "arguments": t.call.arguments, "accepted": t.accepted,
                          "reason": t.reason} for t in turn.tool_calls],
-            progress_after=vars(turn.state.progress), retrieval_leak=leak,
+            progress_after=vars(turn.state.progress), retrieval_leak=leak, raw_outputs=turn.raw_outputs,
         ))
         history += [{"role": "user", "content": message}, {"role": "assistant", "content": turn.reply}]
         state = turn.state

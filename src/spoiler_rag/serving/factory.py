@@ -9,12 +9,14 @@
     SSR_MODEL_ID      base model id (hf backend)
     SSR_ADAPTER       LoRA adapter path (optional, hf backend)
     SSR_LOAD_4BIT     1 to load the base model in 4-bit (QLoRA-style)
+    SSR_CHAT_TEMPLATE_KWARGS  JSON passed to apply_chat_template, e.g. '{"enable_thinking": false}' for Qwen3
     SSR_TOP_K         chunks in context (default 5)
     SSR_PREFILTER     1 (default) to pre-filter in Chroma, 0 for post-filter only
 """
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass, field
 
@@ -39,6 +41,7 @@ class Settings:
     model_id: str = field(default_factory=lambda: _env("SSR_MODEL_ID", ""))
     adapter: str = field(default_factory=lambda: _env("SSR_ADAPTER", ""))
     load_4bit: bool = field(default_factory=lambda: _env("SSR_LOAD_4BIT", "0") == "1")
+    chat_template_kwargs: dict = field(default_factory=lambda: json.loads(_env("SSR_CHAT_TEMPLATE_KWARGS", "{}")))
     top_k: int = field(default_factory=lambda: int(_env("SSR_TOP_K", "5")))
     prefilter: bool = field(default_factory=lambda: _env("SSR_PREFILTER", "1") == "1")
 
@@ -68,7 +71,8 @@ def make_backend(s: Settings):
 
         if not s.model_id:
             raise ValueError("SSR_MODEL_ID is required for the hf backend")
-        return HFBackend(s.model_id, adapter_path=s.adapter or None, load_in_4bit=s.load_4bit)
+        return HFBackend(s.model_id, adapter_path=s.adapter or None, load_in_4bit=s.load_4bit,
+                         chat_template_kwargs=s.chat_template_kwargs)
     raise ValueError(f"unknown backend {s.backend!r}")
 
 

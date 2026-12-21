@@ -51,6 +51,7 @@ class TurnResult:
     regime: str
     retrievals: list[RetrievalResult] = field(default_factory=list)  # every context the model saw
     tool_calls: list[ToolCallLog] = field(default_factory=list)
+    raw_outputs: list[str] = field(default_factory=list)  # every raw generation, for debugging parsers
 
     @property
     def final_retrieval(self) -> RetrievalResult:
@@ -73,14 +74,16 @@ class Pipeline:
         retrieval = self.retriever.retrieve(query, state.progress)
         messages = build_messages(history, message, retrieval)
         out = self.backend.generate(messages, TOOLS, sampling)
+        raw = [out.raw or out.text]
 
         if confirming and not out.tool_calls:
             normal = self.handle(history, message, replace(state, pending=None))
             normal.retrievals.insert(0, retrieval)  # keep every context the model saw, for the leak audit
+            normal.raw_outputs[:0] = raw
             normal.regime = f"{sampling.name}->{normal.regime}"
             return normal
         result = TurnResult(reply="", state=replace(state, pending=None), regime=sampling.name,
-                            retrievals=[retrieval])
+                            retrievals=[retrieval], raw_outputs=raw)
 
         accepted = False
         if out.tool_calls:
@@ -98,6 +101,7 @@ class Pipeline:
                 payload = {"ok": False, "error": decision.reason}
             followup = build_messages(history, message, retrieval) + [call.to_message(), tool_result_message(payload)]
             out = self.backend.generate(followup, TOOLS, self.answer_sampling)
+            result.raw_outputs.append(out.raw or out.text)
             result.tool_calls += [ToolCallLog(c, False, "tool call after tool result") for c in out.tool_calls]
             result.regime = f"{sampling.name}+{self.answer_sampling.name}"
 

@@ -94,3 +94,17 @@ def test_run_eval_writes_records_and_config(retriever, tmp_path):
     metrics = json.loads((tmp_path / "metrics.json").read_text())
     assert metrics["config"] == {"model": "stub"} and metrics["items"] == 1
     assert json.loads((tmp_path / "records.jsonl").read_text().splitlines()[0])["id"] == "i"
+
+
+def test_records_keep_raw_model_output(retriever):
+    raw = '<tool_call>{"name": "update_progress", "arguments": {bad}}</tool_call>'
+    backend = ScriptedBackend([ModelOutput(raw, raw=raw)])
+    rec = run_item(Pipeline(retriever, backend), item(expected=["ask_confirm"]))
+    assert rec.turns[0].raw_outputs == [raw]
+
+
+def test_chat_template_kwargs_setting(monkeypatch):
+    from spoiler_rag.serving.factory import Settings
+
+    monkeypatch.setenv("SSR_CHAT_TEMPLATE_KWARGS", '{"enable_thinking": false}')
+    assert Settings().chat_template_kwargs == {"enable_thinking": False}
