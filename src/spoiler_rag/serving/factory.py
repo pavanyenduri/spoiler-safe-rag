@@ -92,6 +92,11 @@ def make_backend(s: Settings):
     raise ValueError(f"unknown backend {s.backend!r}")
 
 
+def make_retriever(s: Settings, index: ChromaIndex) -> Retriever:
+    """The serving retrieval settings; training-data construction uses the same ones."""
+    return Retriever(index, k=s.top_k, prefilter=s.prefilter, note_depth=s.note_depth, later_margin=s.note_margin)
+
+
 def build_pipeline(s: Settings | None = None):
     from spoiler_rag.serving.pipeline import Pipeline
 
@@ -99,6 +104,4 @@ def build_pipeline(s: Settings | None = None):
     index = make_index(s)
     if len(index) == 0:
         raise RuntimeError(f"index at {s.index_path} is empty; run scripts/build_index.py first")
-    retriever = Retriever(index, k=s.top_k, prefilter=s.prefilter,
-                          note_depth=s.note_depth, later_margin=s.note_margin)
-    return Pipeline(retriever, make_backend(s))
+    return Pipeline(make_retriever(s, index), make_backend(s))

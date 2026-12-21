@@ -1,0 +1,5 @@
+{
+  "_doc": "Pages held out of training-data generation (D32). Every chunk from these pages is excluded from training questions AND from the retrieval index used to build training contexts, so the LoRA never trains on these facts. Validation = the pages of the validation gold chunks. Test = ~15% of chapters spread over all 7 arcs (incl. the out-of-order ch 136/138), plus recap ep 29 and filler ep 82; the hand-written test split may only ask about these pages.",
+  "validation": {"chapters": [11, 31, 35, 79, 97, 99, 115, 129, 143, 148, 149], "episodes": [55, 66]},
+  "test": {"chapters": [4, 10, 18, 25, 32, 39, 46, 53, 60, 67, 74, 81, 88, 95, 102, 109, 116, 123, 130, 136, 138, 145], "episodes": [29, 82]}
+}

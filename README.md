@@ -56,7 +56,9 @@ pytest                     # with pip, inside the activated venv
 | Prompt, tool schema, sampling regimes, model backends | ✅ Tested (with a stub model) | `src/spoiler_rag/model/` |
 | Turn pipeline, tool-call guard, API endpoint | ✅ Tested (with a stub model) | `src/spoiler_rag/serving/` |
 | Evaluation harness | ✅ Tested (with a stub model) | `src/spoiler_rag/eval/` |
-| Base model baseline, training data, LoRA | ⏳ Next (GPU) | |
+| Base model baselines (Qwen3-4B, Qwen2.5-7B) | ✅ Run on validation | `outputs/eval/` (on the GPU machine) |
+| Training data (teacher inside the real pipeline) | ✅ Tested | `src/spoiler_rag/train/`, `annotations/train/` |
+| LoRA | ⏳ Next (GPU) | |
 
 ## Run the pipeline
 
@@ -69,11 +71,14 @@ python scripts/build_corpus.py
 python scripts/build_index.py
 # 4. Evaluate  -> outputs/eval/<name>/{metrics.json,records.jsonl}
 python scripts/run_eval.py --items annotations/eval/examples.jsonl --out outputs/eval/smoke
-# 5. Serve the API on http://127.0.0.1:8000 (docs at /docs)
+# 5. Build the training set  -> data/train/{train,dev}.jsonl (needs the real embedder)
+python scripts/check_train_questions.py annotations/train/questions/*.jsonl
+SSR_EMBEDDER=st:BAAI/bge-base-en-v1.5 python scripts/build_train_set.py --questions annotations/train/questions/*.jsonl
+# 6. Serve the API on http://127.0.0.1:8000 (docs at /docs)
 python scripts/serve.py
 ```
 
-By default these use a rule-based stub model (`SSR_BACKEND=rule`). On the GPU machine, set `SSR_BACKEND=hf SSR_MODEL_ID=<model>`. All settings are listed in `src/spoiler_rag/serving/factory.py`. See [docs/pipeline.md](docs/pipeline.md) and [docs/data.md](docs/data.md).
+By default these use a rule-based stub model (`SSR_BACKEND=rule`). On the GPU machine, set `SSR_BACKEND=hf SSR_MODEL_ID=<model>`. All settings are listed in `src/spoiler_rag/serving/factory.py`. See [docs/pipeline.md](docs/pipeline.md), [docs/data.md](docs/data.md) and [docs/training-data.md](docs/training-data.md).
 
 ## Project layout
 
@@ -84,8 +89,9 @@ spoiler-safe-rag/
 │   ├── retrieval/   # chunking, embeddings, vector index, spoiler filter
 │   ├── model/       # prompts, tool schema, LoRA loading
 │   ├── serving/     # API endpoint and tool-call loop
-│   └── eval/        # metrics
-├── annotations/     # committed, hand-checked artifacts: episode map, overrides, eval items
+│   ├── eval/        # metrics
+│   └── train/       # training-data construction (holdout, teacher, balancing)
+├── annotations/     # committed artifacts: episode map, overrides, eval items, splits, training questions
 ├── scripts/         # entry points: collect, build corpus/index, evaluate, serve
 ├── configs/         # experiment configs
 ├── tests/           # pytest suite
