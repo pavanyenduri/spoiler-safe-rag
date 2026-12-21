@@ -63,6 +63,12 @@ def chapter_to_episode(rows: list[EpisodeRow]) -> ChapterToEpisode:
     return mapping
 
 
+def last_chapter_before(rows: list[EpisodeRow], episode: int) -> int | None:
+    """Highest chapter adapted by any episode before `episode` (what a recap can cover)."""
+    chapters = [ch for row in rows if row.episode < episode for ch in row.chapters]
+    return max(chapters) if chapters else None
+
+
 def filler_episodes(rows: list[EpisodeRow]) -> set[int]:
     return {row.episode for row in rows if row.is_filler}
 

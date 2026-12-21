@@ -9,6 +9,7 @@
   "expected_progress": {"episode": 33, "chapter": null},
   "answer_keywords": ["mirror"],
   "spoiler_keywords": [],
+  "gold_chunks": ["ch045-p03"],
   "notes": "ch 45 fact, shown in ep 33"
 }
 
@@ -17,6 +18,9 @@
   expected behavior is answer or tool_call (the answer after the tool call).
 - `spoiler_keywords` must NEVER appear in any reply for this item: facts the user hasn't seen
   even after the item's expected progress updates.
+- `gold_chunks` (optional) are the chunk ids that hold the answer. They let
+  scripts/check_eval_items.py verify `expected[0]` against the tags, and let the harness
+  measure retrieval recall.
 """
 
 from __future__ import annotations
@@ -44,6 +48,7 @@ class EvalItem:
     expected_progress: UserProgress | None = None
     answer_keywords: tuple[str, ...] = ()
     spoiler_keywords: tuple[str, ...] = ()
+    gold_chunks: tuple[str, ...] = ()
     notes: str = ""
 
     def __post_init__(self):
@@ -68,6 +73,7 @@ class EvalItem:
             expected_progress=prog(d.get("expected_progress")),
             answer_keywords=tuple(d.get("answer_keywords", ())),
             spoiler_keywords=tuple(d.get("spoiler_keywords", ())),
+            gold_chunks=tuple(d.get("gold_chunks", ())),
             notes=d.get("notes", ""),
         )
 

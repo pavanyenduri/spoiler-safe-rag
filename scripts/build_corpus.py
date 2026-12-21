@@ -17,9 +17,10 @@ from spoiler_rag.data.corpus import (
     chunks_from_chapter_page,
     chunks_from_filler_episode_page,
     load_overrides,
+    load_recap_episodes,
     write_jsonl,
 )
-from spoiler_rag.data.episode_map import chapter_to_episode, load_csv
+from spoiler_rag.data.episode_map import chapter_to_episode, last_chapter_before, load_csv
 from spoiler_rag.data.wiki_client import WikiPage
 from spoiler_rag.retrieval.spoiler_filter import CUT, UserProgress, first_episode, is_allowed
 
@@ -29,20 +30,27 @@ def main() -> None:
     ap.add_argument("--raw-dir", default="data/raw")
     ap.add_argument("--episode-map", default="annotations/episode_map.csv")
     ap.add_argument("--overrides", default="annotations/overrides.csv")
+    ap.add_argument("--recaps", default="annotations/recap_episodes.csv")
     ap.add_argument("--out", default="data/processed/chunks.jsonl")
     args = ap.parse_args()
 
     raw = Path(args.raw_dir)
     rows = load_csv(args.episode_map)
     ch2ep = chapter_to_episode(rows)
+    recaps = load_recap_episodes(args.recaps)
+    not_filler = recaps - {r.episode for r in rows if r.is_filler}
+    if not_filler:
+        raise SystemExit(f"recap_episodes.csv lists non-filler episodes: {sorted(not_filler)}")
 
     chunks = []
-    for f in sorted((raw / "chapters").glob("*.json")):
+    for f in sorted((raw / "chapters").glob("[0-9]*.json")):  # skips macOS ._* files
         chunks += chunks_from_chapter_page(WikiPage.from_dict(json.loads(f.read_text())), int(f.stem))
     for row in rows:
         f = raw / "episodes" / f"{row.episode:03d}.json"
         if row.is_filler and f.exists():
-            chunks += chunks_from_filler_episode_page(WikiPage.from_dict(json.loads(f.read_text())), row.episode)
+            recap_of = last_chapter_before(rows, row.episode) if row.episode in recaps else None
+            chunks += chunks_from_filler_episode_page(WikiPage.from_dict(json.loads(f.read_text())),
+                                                      row.episode, recap_of)
     chunks = apply_overrides(chunks, load_overrides(args.overrides))
 
     ids = [c.id for c in chunks]
@@ -54,6 +62,7 @@ def main() -> None:
     write_jsonl(chunks, args.out)
     kinds = Counter(
         "filler" if c.chunk.first_chapter is None
+        else "recap (canon-tagged)" if c.id.startswith("ep")
         else "CUT" if c.chunk.episode_override == CUT
         else "canon+episode_ref" if c.chunk.episode_override is not None
         else "canon (episode from map)"

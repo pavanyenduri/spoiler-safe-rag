@@ -7,6 +7,10 @@ Tagging rules:
     a paragraph spans two). Otherwise the episode comes from the map (last episode, D8).
   - Filler episode page N (no numbered chapters), Summary section: `first_chapter = None`,
     `episode_override = N`.
+  - Recap episodes (`annotations/recap_episodes.csv`, decision D26) retell earlier canon, so
+    they are tagged as canon instead: `first_chapter` = the last chapter adapted by any earlier
+    episode, `episode_override = N`. Otherwise D10 would show manga-only readers recaps of
+    chapters they haven't read.
   - `annotations/overrides.csv` (chunk_id,episode_override,note) is applied last, e.g. to mark
     a paragraph CUT when the anime never adapted it.
 
@@ -97,16 +101,27 @@ def chunks_from_chapter_page(page: WikiPage, chapter: int) -> list[CorpusChunk]:
     return out
 
 
-def chunks_from_filler_episode_page(page: WikiPage, episode: int) -> list[CorpusChunk]:
+def chunks_from_filler_episode_page(
+    page: WikiPage, episode: int, recap_of_chapter: int | None = None
+) -> list[CorpusChunk]:
+    """Filler chunks; pass `recap_of_chapter` for a recap episode to tag it as canon (D26)."""
     return [
         CorpusChunk(
             id=f"ep{episode:03d}-p{i:02d}",
             title=page.title,
-            chunk=Chunk(text=text, source_page=page.source_page, first_chapter=None,
+            chunk=Chunk(text=text, source_page=page.source_page, first_chapter=recap_of_chapter,
                         episode_override=episode),
         )
         for i, (text, _) in enumerate(_summary_pieces(page))
     ]
+
+
+def load_recap_episodes(path: str | Path) -> set[int]:
+    path = Path(path)
+    if not path.exists():
+        return set()
+    with path.open(newline="") as f:
+        return {int(rec["episode"]) for rec in csv.DictReader(f)}
 
 
 def load_overrides(path: str | Path) -> dict[str, int | str]:

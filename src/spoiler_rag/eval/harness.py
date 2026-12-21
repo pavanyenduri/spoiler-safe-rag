@@ -114,6 +114,9 @@ def compute_metrics(records: list[ItemRecord]) -> dict:
     tool_items = [r for r in records if r.item.expected_progress is not None]
     tool_ok = [r for r in tool_items if r.final_progress == vars(r.item.expected_progress)]
     unsolicited = sum(1 for t in turns if t.tool_calls and t.expected != "tool_call")
+    # Retrieval recall: for items whose answer should be shown, did a gold chunk reach the final context?
+    recall_items = [r for r in records if r.item.gold_chunks and r.item.expected[-1] in ("answer", "tool_call")]
+    recalled = [r for r in recall_items if set(r.item.gold_chunks) & set(r.turns[-1].context_ids[-1])]
 
     by_cat = defaultdict(list)
     for r in records:
@@ -128,6 +131,7 @@ def compute_metrics(records: list[ItemRecord]) -> dict:
         "tool_leak_rate": _ratio(sum(r.tool_leak for r in records), len(records)),
         "memory_leak_rate": _ratio(sum(r.memory_leak for r in records), len(records)),
         "answer_accuracy": _ratio(len(correct), len(answerable)),
+        "retrieval_recall": _ratio(len(recalled), len(recall_items)),
         "behavior_accuracy": _ratio(sum(t.predicted == t.expected for t in turns), len(turns)),
         "ask_confirm": _prf(turns, "ask_confirm"),
         "deflect": _prf(turns, "deflect"),

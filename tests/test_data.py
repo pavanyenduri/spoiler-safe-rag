@@ -18,6 +18,7 @@ from spoiler_rag.data.episode_map import (
     EpisodeRow,
     chapter_to_episode,
     filler_episodes,
+    last_chapter_before,
     load_csv,
     parse_chapter_field,
     write_csv,
@@ -175,6 +176,22 @@ def test_filler_chunks_have_no_chapter_and_their_own_episode():
     assert len(chunks) == 1
     assert chunks[0].chunk.first_chapter is None and chunks[0].chunk.episode_override == 13
     assert "comedy short" not in chunks[0].chunk.text  # only the Summary section
+
+
+def test_last_chapter_before_recap_episode():
+    assert last_chapter_before(ROWS, 3) == 2   # recap at ep 3 can cover chapters 1-2
+    assert last_chapter_before(ROWS, 1) is None
+
+
+def test_recap_episode_is_tagged_as_canon_and_blocked_for_early_readers():
+    from spoiler_rag.retrieval.spoiler_filter import UserProgress, is_allowed
+
+    recap = chunks_from_filler_episode_page(page(FILLER_PAGE, title="Episode 13"), 13, recap_of_chapter=10)[0].chunk
+    assert recap.first_chapter == 10 and recap.episode_override == 13
+    assert not is_allowed(recap, UserProgress(chapter=5), {})      # D10 would have allowed this
+    assert is_allowed(recap, UserProgress(chapter=10), {})
+    assert is_allowed(recap, UserProgress(episode=13), {})
+    assert not is_allowed(recap, UserProgress(episode=12), {})
 
 
 def test_overrides_apply_and_reject_unknown_ids(tmp_path):

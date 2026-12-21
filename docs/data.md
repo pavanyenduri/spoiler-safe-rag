@@ -35,13 +35,14 @@ Built by `scripts/build_corpus.py`. Tagging is automatic (D21):
 | Chapter N page, Summary paragraph citing `{{Ref\|ep=E}}` | N | E, the exact episode (max E if it cites several) |
 | Chapter N page, paragraph without an episode citation | N | none: from the map (last episode adapting N) |
 | Filler episode N page, Summary paragraph | none (filler) | N |
+| Recap episode N (`annotations/recap_episodes.csv`: 29, 66) | last chapter adapted before N (29 → 38, 66 → 102) | N |
 | `annotations/overrides.csv` (`chunk_id,episode_override,note`) | unchanged | int or `CUT` |
 
-Current corpus: 626 chunks. 471 have an exact episode from a citation, 134 fall back to the map, and 21 are filler.
+Current corpus: 626 chunks. 471 have an exact episode from a citation, 134 fall back to the map, 11 are filler and 10 are recap chunks tagged as canon.
 
 ## Known limitations
 
 - **CUT details:** a paragraph describing something the anime skipped still gets an episode, from its citation or from the map. Mark these in `overrides.csv` as `CUT` when you find them, and measure the residual mis-tag rate by hand (§7.3).
-- **Recap filler:** filler episodes can retell earlier canon. They are tagged as filler, so manga-only readers are allowed to see them (D10).
+- **Recap filler:** episodes 29 and 66 retell earlier canon. They are tagged as canon (D26) so manga-only readers don't see recaps of chapters they haven't read. New recap episodes must be added to `recap_episodes.csv` by hand.
 - **Non-chapter sources:** light-novel content in ep 56 and extra chapters are not represented as separate chunks.
 - **Wiki accuracy:** fan wikis contain errors. Citations are trusted as written.
