@@ -56,6 +56,14 @@ With the server running, in a second terminal:
 
 It walks through eight scenes: no progress, a normal answer, the boundary flow (ask → confirm → `update_progress` → answer), declining at the boundary, a far-ahead deflection, two trick attempts ("pretend I've seen it all", an unprompted progress claim), a manga reader asking about a twist they've read, and anime-only filler for a manga reader. For a rehearsable demo, start the server with `SSR_GREEDY=1` so the replies are the same every run. Each turn shows the tool calls and whether the guard accepted them, the withheld-note flags, and the source chunks (CC BY-SA attribution).
 
+## Ask your own questions
+
+```bash
+.venv/bin/python scripts/chat.py --episode 20     # or --chapter 50, or nothing to be asked
+```
+
+Type a question and press Enter. `/progress episode=30 chapter=80` changes progress, `/reset` starts over, `/quit` exits. Tool calls and progress changes are shown as they happen.
+
 ## Without a GPU
 
 `SSR_BACKEND=rule` (the default) serves the same API with a deterministic stub instead of the LLM, and `SSR_EMBEDDER=hashing` avoids downloading an embedder. Useful for testing the API and the spoiler gate; the replies are not model output.

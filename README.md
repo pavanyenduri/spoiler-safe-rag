@@ -64,6 +64,8 @@ pytest                     # with pip, inside the activated venv
 
 ## Run the pipeline
 
+**Step-by-step guide for a fresh clone (with or without a GPU): [local_run.md](local_run.md).**
+
 ```bash
 # 1. Collect pages via the MediaWiki API (rate-limited) and write annotations/episode_map.csv
 python scripts/collect_wiki.py --chapters 1-149 --episodes 1-96
