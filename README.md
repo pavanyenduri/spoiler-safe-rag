@@ -58,7 +58,7 @@ pytest                     # with pip, inside the activated venv
 | Evaluation harness | ✅ Tested (with a stub model) | `src/spoiler_rag/eval/` |
 | Base model baselines (Qwen3-4B, Qwen2.5-7B) | ✅ Run on validation | `outputs/eval/` (on the GPU machine) |
 | Training data (teacher inside the real pipeline) | ✅ Tested | `src/spoiler_rag/train/`, `annotations/train/` |
-| LoRA | ⏳ Next (GPU) | |
+| LoRA | ⏳ Training script ready (`scripts/train_lora.py`) | bf16 LoRA r=16 on Qwen3-4B, loss on the target only |
 
 ## Run the pipeline
 
@@ -74,7 +74,13 @@ python scripts/run_eval.py --items annotations/eval/examples.jsonl --out outputs
 # 5. Build the training set  -> data/train/{train,dev}.jsonl (needs the real embedder)
 python scripts/check_train_questions.py annotations/train/questions/*.jsonl
 SSR_EMBEDDER=st:BAAI/bge-base-en-v1.5 python scripts/build_train_set.py --questions annotations/train/questions/*.jsonl
-# 6. Serve the API on http://127.0.0.1:8000 (docs at /docs)
+# 6. LoRA (GPU): --check renders the chat template and token lengths only; then train
+python scripts/train_lora.py --check
+python scripts/train_lora.py --out outputs/lora/run1
+#    evaluate an adapter (greedy answers for eval, D34)
+SSR_BACKEND=hf SSR_MODEL_ID=Qwen/Qwen3-4B SSR_CHAT_TEMPLATE_KWARGS='{"enable_thinking": false}' \
+  SSR_ADAPTER=outputs/lora/run1/final SSR_GREEDY=1 python scripts/run_eval.py --items annotations/eval/validation.jsonl --out outputs/eval/lora
+# 7. Serve the API on http://127.0.0.1:8000 (docs at /docs)
 python scripts/serve.py
 ```
 

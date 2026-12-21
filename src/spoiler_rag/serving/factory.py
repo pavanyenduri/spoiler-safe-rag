@@ -15,6 +15,7 @@
     SSR_NOTE_MARGIN   "later" note only if it beats the best allowed score by this (default 0.01, D28)
     SSR_NOTE_DEPTH    how deep "later" notes are looked for (default 30)
     SSR_PREFILTER     1 (default) to pre-filter in Chroma, 0 for post-filter only
+    SSR_GREEDY        1 to decode answers greedily (eval only, D34); default 0 = ANSWER sampling
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ class Settings:
     prefilter: bool = field(default_factory=lambda: _env("SSR_PREFILTER", "1") == "1")
     note_margin: float = field(default_factory=lambda: float(_env("SSR_NOTE_MARGIN", "0.01")))
     note_depth: int = field(default_factory=lambda: int(_env("SSR_NOTE_DEPTH", "30")))
+    greedy: bool = field(default_factory=lambda: _env("SSR_GREEDY", "0") == "1")
 
 
 BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
@@ -104,4 +106,6 @@ def build_pipeline(s: Settings | None = None):
     index = make_index(s)
     if len(index) == 0:
         raise RuntimeError(f"index at {s.index_path} is empty; run scripts/build_index.py first")
-    return Pipeline(make_retriever(s, index), make_backend(s))
+    from spoiler_rag.model.sampling import ANSWER, GREEDY_ANSWER
+
+    return Pipeline(make_retriever(s, index), make_backend(s), answer=GREEDY_ANSWER if s.greedy else ANSWER)

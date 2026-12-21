@@ -37,3 +37,6 @@ class SamplingConfig:
 
 TOOL = SamplingConfig("tool", temperature=0.0, max_new_tokens=128)
 ANSWER = SamplingConfig("answer", temperature=0.7, top_p=0.9, max_new_tokens=384, repetition_penalty=1.05)
+# Eval-only (D34): greedy answers, so one run per model is deterministic and base vs. LoRA is
+# compared without sampling noise. Serving keeps ANSWER.
+GREEDY_ANSWER = SamplingConfig("answer-greedy", temperature=0.0, max_new_tokens=384, repetition_penalty=1.05)

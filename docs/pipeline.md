@@ -57,6 +57,8 @@ After a turn whose context contained "next" notes, a confirmation becomes **pend
 | `tool` | The turn right after a confirm question, the only turn on which a tool call can be accepted | Greedy (temperature 0), 128 new tokens | Tool arguments must be exact; sampling noise means wrong episode numbers |
 | `answer` | Every other generation, including the answer after a tool call | Temperature 0.7, top-p 0.9, repetition penalty 1.05, 384 new tokens | Natural, non-repetitive prose |
 
+**Eval decoding (D34):** eval runs set `SSR_GREEDY=1`, which makes the `answer` regime greedy (same 384 tokens and repetition penalty). One run per model is then deterministic, so base vs. LoRA differences aren't sampling noise (at temperature 0.7, a rerun on the 37 validation turns moved by 2–3 turns). Trade-off: eval measures greedy answers, while serving samples at 0.7.
+
 The pipeline knows which regime applies **before** generating, because it knows whether a confirmation is pending. The response's `regime` field records it (`answer`, `tool+answer`, `tool->answer`).
 
 ## API (`serving/api.py`, FastAPI)
